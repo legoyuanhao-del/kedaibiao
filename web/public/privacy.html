@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>隐私政策｜课代表</title>
+  <style>
+    :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#24272b;background:#f6f8fa;font-synthesis:none;text-rendering:optimizeLegibility;line-height:1.7}
+    *{box-sizing:border-box}body{margin:0}.top{height:5px;background:linear-gradient(90deg,#fb7299 0 52%,#00aeec 52%)}
+    main{width:min(860px,calc(100% - 32px));margin:42px auto 64px;background:#fff;border:1px solid #e6e9ed;border-radius:18px;padding:clamp(24px,5vw,52px);box-shadow:0 12px 34px #1823310a}
+    .brand{display:inline-flex;align-items:center;gap:10px;color:#525a63;font-size:14px;font-weight:650}.mark{width:25px;height:25px;border:2px solid #252a30;border-radius:8px;position:relative}.mark:before,.mark:after{content:"";position:absolute;width:8px;height:3px;border-radius:3px;top:9px}.mark:before{background:#fb7299;left:3px}.mark:after{background:#00aeec;right:3px}
+    h1{font-size:clamp(28px,5vw,38px);line-height:1.25;letter-spacing:-.03em;margin:24px 0 8px}h2{font-size:19px;margin:32px 0 10px}p,li{color:#4f5862}p{margin:10px 0}ul{padding-left:22px}li+li{margin-top:7px}.meta{font-size:14px;color:#7b838d;margin-bottom:24px}.intro{font-size:17px;color:#3b4148}.callout{margin:24px 0;padding:16px 18px;border-radius:12px;background:#fff5f8;border:1px solid #f7d9e3;color:#593743}.callout strong{display:block;margin-bottom:5px;color:#9d405f}.foot{border-top:1px solid #edf0f2;margin-top:36px;padding-top:18px;font-size:13px;color:#78818a}.foot a{color:#347998}code{overflow-wrap:anywhere}
+    @media(max-width:560px){main{margin:16px auto 30px;border-radius:14px;padding:23px 20px}.top{height:4px}}
+  </style>
+</head>
+<body>
+  <div class="top" aria-hidden="true"></div>
+  <main>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><span>课代表</span></div>
+    <h1>隐私政策</h1>
+    <p class="meta">适用于 课代表浏览器扩展（Chrome 与 Microsoft Edge）｜最近更新：2026-12-06</p>
+    <p class="intro">课代表是一款用于整理和解读 B 站知识视频的独立第三方工具，帮助你阅读、总结和保存视频资料。它与哔哩哔哩（Bilibili）、Google Chrome 或 Microsoft Edge 官方无关。</p>
+
+    <div class="callout"><strong>先说明关键数据流</strong>打开 B 站视频页时，扩展会读取当前视频标识并向项目服务器查询是否已有对应详情。只有当你主动保存视频或执行批量导入时，扩展才会把视频资料和字幕等内容提交到项目服务器。已保存的分析资料可能在网站公开知识库中阅读，不应视为仅自己可见。B 站页面和接口本身也会收到浏览器发出的请求。</div>
+
+    <h2>扩展读取哪些信息</h2>
+    <ul>
+      <li>在 B 站相关页面读取当前视频的 BV 号、分 P 标识、标题、视频与 UP 主资料、官方 AI 段落总结、字幕轨道及字幕文本，用于展示摘要、字幕和保存功能。</li>
+      <li>扩展只读取当前 B 站视频页相关的网络响应，以取得字幕和官方段落总结；不记录点击、按键、滚动或停留时长等操作统计。</li>
+      <li>打开单视频详情页时，扩展会自动用当前 BV 号请求项目服务器，查询这个视频是否已有已保存详情，并读取相关状态与内容。</li>
+      <li>你主动点击“收录进课代表”或确认批量、分 P 导入时，提交内容可能包括当前视频完整页面链接、BV 号、分 P 标识、视频和 UP 主资料、B 站 UID 与昵称、官方段落总结，以及字幕内容或字幕片段。</li>
+      <li>为读取 B 站需要登录才能访问的接口，发往 B 站的请求可能随浏览器携带 B 站 Cookie。扩展会读取页面可见的 B 站 UID；代码不调用浏览器 Cookie 管理权限。</li>
+    </ul>
+
+    <h2>信息会发送给谁</h2>
+    <ul>
+      <li><strong>哔哩哔哩：</strong>浏览器直接向 B 站网页及其接口请求当前视频资料、官方总结和字幕。请求可能携带你在 B 站的登录 Cookie。</li>
+      <li><strong>项目服务器：</strong>扩展按安装包内的配置通过 HTTPS 访问课代表项目服务，配套网页使用当前网站的域名。查看已保存内容时会发送当前 BV 号；已授权时，相关请求会带上本机保存的插件授权凭证。你主动保存或批量导入时会发送上文列出的视频资料、链接、UID/昵称和字幕。你从网站“我的账户”领取的有限插件连接码由项目服务器验证；完整码只在领取时展示一次，签发时默认有效 30 天，也可选择长期有效。粘贴不会延长网站授权期限。服务器只保存连接码的 SHA256 摘要，不保存明文码；验证后插件输入框会清空，凭证保存在当前浏览器扩展存储。插件不会保存你的账户密码，发往项目服务器的请求不附带 B 站 Cookie。</li>
+    </ul>
+    <p>你主动发送支持留言时，项目会收到留言正文、可选联系方式，以及你勾选同意附带的视频编号，用于处理该次反馈。</p>
+
+    <h2>哪些内容保存在本机</h2>
+    <p>扩展在浏览器扩展存储中保存界面设置（例如面板模式和正文高度）及插件授权凭证与其有效期。插件授权码验证后会从输入框清空；扩展不会保存你的项目账户密码或邮箱密码。在插件中断开连接会尝试撤销当前码并清除本机凭证，不影响其他设备或网站登录；网络失败时会明确提示服务器撤销未确认，此时可到网站断开指定连接或撤销全部连接。在配套网站修改密码会同时撤销本人的插件连接码。视频资料和字幕在页面运行期间用于展示，主动收录操作会将其提交到项目服务器。</p>
+
+    <h2>是否需要项目账号</h2>
+    <p>你可以在不关联项目账号的情况下读取公开详情或提交视频资料和字幕。可从插件发起一键连接，在网站“我的账户”确认授权，也可手动粘贴连接码。连接成功后可读取当前账号有权查看的资料。连接码不包含管理员、积分或付费生成权限。有效期由服务器逐次检查，过期、撤销或账号被封禁时拒绝访问。扩展不保存你的账户密码。</p>
+
+    <h2>保存期限、更正与删除</h2>
+    <p>已签发的连接可在网站查看和撤销。插件按网站签发的期限保持连接，默认 30 天，也可选择长期有效。授权到期或撤销后即失效。断开插件连接时会清除本机凭证。界面设置会保留在浏览器扩展存储中，直到被覆盖或由用户/浏览器清理。页面运行期间读取的字幕和视频资料保存在当前页面内存中。</p>
+    <p>你主动保存到项目服务器的学习资料会用于持续复习，并可能进入可公开阅读的知识库供他人查看；保存前请确认你愿意这样使用这些资料。公开知识库展示与视频学习有关的内容；详情中的贡献者标识按账号显示偏好处理，可能显示匿名、系统或管理员标记、遮罩后的注册手机号，或你选择使用的 B 站昵称。若使用 B 站昵称，其他访客可能看到该昵称。公开详情不会直接返回原始 B 站 UID、完整手机号、邮箱或插件授权信息；视频链接使用规范地址，并保留必要的分 P 编号（如 `?p=2`），不公开当前页面的其他附加或追踪参数。目前资料长期留存，没有自动到期删除或用户自助物理删除功能。退出插件授权或卸载扩展不会删除已经提交到服务器的资料，备份也可能包含这些资料。</p>
+    <p>若希望更正、撤下资料或提出隐私请求，请通过<a href="/support.html">支持页面</a>联系运营方。运营方会核实并回复具体处理方式。请勿在请求中发送密码、授权码或模型 API Key。</p>
+
+    <h2>权限和安全</h2>
+    <p>浏览器存储权限用于保存界面设置与插件授权凭证。扩展在 B 站页面读取视频信息、字幕和官方总结。你发起一键连接时，扩展仅在配套网站的账户页接收授权结果，核对一次性请求标识并向服务器验证凭证。查看或保存资料时也会访问项目服务器。项目服务器数据传输使用 HTTPS；扩展的运行脚本随安装包提供，不从远程网站下载并执行。</p>
+
+    <h2>Chrome Web Store Limited Use 声明</h2>
+    <p>我们对扩展所获数据的使用遵守 Chrome Web Store User Data Policy，包括 Limited Use 要求。我们仅为本页所述的学习功能读取、使用和传输扩展获得的数据；不会出售这些数据、用于广告定向、数据经纪或信用评估，也不会用于与已披露学习功能无关的目的。你主动保存的公开视频学习资料会按本页说明用于持续复习，并可能公开展示为网站知识库内容；公开展示的是与视频学习有关的资料，贡献者标识按账号显示偏好呈现，可能是遮罩后的注册手机号或你选择使用的 B 站昵称。公开详情不显示原始 B 站 UID、完整手机号、邮箱或插件授权信息。人工查看原始个人或认证信息仅限于你明确同意提供相关数据以处理具体支持请求、安全调查所必需或法律要求的情形。插件收录不会触发模型生成任务。</p>
+    <p>扩展读取当前 B 站视频页相关网络响应，仅为展示该视频已有的字幕和官方段落总结；打开视频页还会查询项目服务器是否已有对应 BV 号的学习资料。你主动保存或批量导入的资料会发送至 课代表项目服务；B 站网页和接口会收到读取来源资料所需的请求。</p>
+
+    <h2>联系与政策更新</h2>
+    <p>隐私问题、资料更正/撤下请求或其他支持问题，请通过邮件联系 <a href="mailto:support@example.com">support@example.com</a>。运营方会核实并回复具体处理方式。政策会随扩展数据处理方式变化而更新；页面会注明最新修订日期。</p>
+
+    <div class="foot">课代表是独立第三方工具，不代表或隶属于哔哩哔哩、Chrome 或 Microsoft Edge。最近更新：2026-12-06。</div>
+  </main>
+</body>
+</html>

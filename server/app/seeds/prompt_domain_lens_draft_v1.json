@@ -1,0 +1,2121 @@
+{
+  "version": 1,
+  "lenses": [
+    {
+      "node_key": "N002",
+      "name": "物理学",
+      "lens": {
+        "objects": [
+          {
+            "key": "matter_energy",
+            "text": "物质、能量、运动与相互作用"
+          },
+          {
+            "key": "natural_laws",
+            "text": "自然基本规律及其适用条件"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "quantitative_law",
+            "text": "可定量表述的规律与常量"
+          },
+          {
+            "key": "validity_conditions",
+            "text": "规律成立的边界条件与近似"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "experiment",
+            "text": "实验现象与测量数据"
+          },
+          {
+            "key": "derivation",
+            "text": "定量推导与理论预言"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_engineering",
+            "text": "解释人造系统如何设计建造运行归工程学"
+          },
+          {
+            "key": "vs_mathematics",
+            "text": "数学仅作工具出现时不归数学，也不因公式多而归数学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N004",
+      "name": "生物学",
+      "lens": {
+        "objects": [
+          {
+            "key": "life_mechanisms",
+            "text": "生命体、生命机制与演化过程"
+          },
+          {
+            "key": "ecological_relations",
+            "text": "物种之间及与环境的关系"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "structure_function",
+            "text": "结构与功能的对应关系"
+          },
+          {
+            "key": "regulation",
+            "text": "调控关系与反馈机制"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "observation_experiment",
+            "text": "观察、实验与比较证据"
+          },
+          {
+            "key": "fossil_molecular",
+            "text": "化石与分子层面证据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_medicine",
+            "text": "疾病诊疗与健康干预成为主体时归医学"
+          },
+          {
+            "key": "vs_agriculture",
+            "text": "种植养殖与农业生产系统归农学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N005",
+      "name": "地球科学",
+      "lens": {
+        "objects": [
+          {
+            "key": "earth_structure",
+            "text": "地球内部结构与表层系统"
+          },
+          {
+            "key": "geological_processes",
+            "text": "地质过程、气候与海洋变化"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "deep_time",
+            "text": "地质时间尺度"
+          },
+          {
+            "key": "spatial_pattern",
+            "text": "空间分布与格局"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "geological_record",
+            "text": "地层、岩石等地质记录"
+          },
+          {
+            "key": "observation_data",
+            "text": "观测与探测数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_geography",
+            "text": "人地关系与区域研究归地理学"
+          },
+          {
+            "key": "vs_engineering",
+            "text": "资源开发工程方案归工程学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N006",
+      "name": "工程学",
+      "lens": {
+        "objects": [
+          {
+            "key": "artificial_systems",
+            "text": "人造系统与基础设施"
+          },
+          {
+            "key": "design_build_operate",
+            "text": "设计、建造、运行与优化过程"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "constraints_tradeoff",
+            "text": "约束条件与权衡"
+          },
+          {
+            "key": "reliability_efficiency",
+            "text": "可靠性、效率与安全裕度"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "design_parameters",
+            "text": "设计参数与工程图纸信息"
+          },
+          {
+            "key": "operation_data",
+            "text": "运行数据与实测表现"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_physics",
+            "text": "解释自然规律本身归物理学"
+          },
+          {
+            "key": "vs_biology_metaphor",
+            "text": "自然演化结构即使采用工程比喻仍归生物学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N007",
+      "name": "计算机科学",
+      "lens": {
+        "objects": [
+          {
+            "key": "algorithms_systems",
+            "text": "算法、软件与信息系统"
+          },
+          {
+            "key": "computation_models",
+            "text": "计算模型与人工智能系统"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "architecture",
+            "text": "系统架构与模块划分"
+          },
+          {
+            "key": "complexity_performance",
+            "text": "复杂度与性能特征"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "system_behavior",
+            "text": "代码、系统行为与运行轨迹"
+          },
+          {
+            "key": "benchmarks",
+            "text": "性能与评测数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_mathematics",
+            "text": "数学对象与推导本身是结论时归数学"
+          },
+          {
+            "key": "vs_management",
+            "text": "企业用技术做战略与组织决策、不讲技术机制时归管理学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N009",
+      "name": "历史学",
+      "lens": {
+        "objects": [
+          {
+            "key": "people_events_institutions",
+            "text": "具体人物、事件、制度与运动"
+          },
+          {
+            "key": "era_process",
+            "text": "时代过程与其演进"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "time_space",
+            "text": "时间与空间的准确定位"
+          },
+          {
+            "key": "causal_context",
+            "text": "来龙去脉与因果背景"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "historical_sources",
+            "text": "文献、档案与口述史料"
+          },
+          {
+            "key": "archaeology",
+            "text": "考古与实物证据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_theory_history",
+            "text": "观念或理论本身的发展归对应思想领域，不建统一思想史"
+          },
+          {
+            "key": "vs_politics",
+            "text": "当代国家博弈与现实国际冲突归政治学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N010",
+      "name": "社会学",
+      "lens": {
+        "objects": [
+          {
+            "key": "groups_institutions",
+            "text": "群体、组织与社会制度"
+          },
+          {
+            "key": "identity_relations",
+            "text": "身份结构、社会习俗与社会关系"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "structure_hierarchy",
+            "text": "阶层与结构位置"
+          },
+          {
+            "key": "norms_customs",
+            "text": "规范、习俗与生活方式"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "survey_data",
+            "text": "社会调查与统计数据"
+          },
+          {
+            "key": "field_cases",
+            "text": "田野观察与个案材料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_politics",
+            "text": "以国家权力、主权或意识形态为核心结论时归政治学"
+          },
+          {
+            "key": "vs_culture",
+            "text": "作品、审美与符号表达归文化领域，并继续选择其下的具体叶子节点"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N011",
+      "name": "政治学",
+      "lens": {
+        "objects": [
+          {
+            "key": "power_state",
+            "text": "权力、国家与政治制度"
+          },
+          {
+            "key": "international_relations",
+            "text": "国际关系与政治行为"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "legitimacy",
+            "text": "统治合法性与意识形态"
+          },
+          {
+            "key": "interest_game",
+            "text": "利益格局与博弈关系"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "policy_documents",
+            "text": "政策文件、声明与条约"
+          },
+          {
+            "key": "event_records",
+            "text": "政治事件与外交互动记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_sociology",
+            "text": "停留在群体归属与日常社会关系时归社会学"
+          },
+          {
+            "key": "vs_economics",
+            "text": "资源配置与经济制度本身归经济学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N012",
+      "name": "经济学",
+      "lens": {
+        "objects": [
+          {
+            "key": "resource_allocation",
+            "text": "资源配置、生产与消费"
+          },
+          {
+            "key": "macro_industry",
+            "text": "宏观运行、产业结构与经济制度"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "aggregate_structure",
+            "text": "总量指标与结构比例"
+          },
+          {
+            "key": "incentives",
+            "text": "激励机制与政策传导"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "economic_data",
+            "text": "经济统计与宏观数据"
+          },
+          {
+            "key": "institutional_comparison",
+            "text": "制度比较与政策文本"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_finance",
+            "text": "投资、资产、资本市场与公司融资归金融学"
+          },
+          {
+            "key": "no_development_node",
+            "text": "对象是发展中国家不另设发展经济学节点，归宏观经济观察"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N013",
+      "name": "金融学",
+      "lens": {
+        "objects": [
+          {
+            "key": "assets_markets",
+            "text": "资产、资本市场与金融工具"
+          },
+          {
+            "key": "funding_investment",
+            "text": "投资、融资与资金配置"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "pricing_valuation",
+            "text": "定价与估值"
+          },
+          {
+            "key": "risk_return",
+            "text": "风险收益结构与期限"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "market_data",
+            "text": "行情、交易与持仓数据"
+          },
+          {
+            "key": "financial_reports",
+            "text": "财报与披露文件"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_economics",
+            "text": "宏观运行与经济制度解释归经济学"
+          },
+          {
+            "key": "no_double_classification",
+            "text": "金融视频使用经济学原理不构成双重分类"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N015",
+      "name": "文化",
+      "lens": {
+        "objects": [
+          {
+            "key": "works_expression",
+            "text": "作品、媒介与意义表达"
+          },
+          {
+            "key": "aesthetics_symbols",
+            "text": "审美、符号与文化传统"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "style_form",
+            "text": "风格、形式与流派"
+          },
+          {
+            "key": "context_meaning",
+            "text": "文化语境与意义指向"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "text_analysis",
+            "text": "作品文本与创作材料分析"
+          },
+          {
+            "key": "tradition_lineage",
+            "text": "传统脉络与影响关系"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "must_go_deeper",
+            "text": "作品与符号本身是对象时归文化；创作者生平与行业运作为主时归对应人物或产业口径"
+          },
+          {
+            "key": "vs_sociology",
+            "text": "社会习俗、身份与群体关系归社会学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N016",
+      "name": "管理学",
+      "lens": {
+        "objects": [
+          {
+            "key": "organizations",
+            "text": "组织、企业与团队"
+          },
+          {
+            "key": "decisions_strategy",
+            "text": "战略、运营与管理决策"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "goals_resources",
+            "text": "目标、资源配置与约束"
+          },
+          {
+            "key": "coordination",
+            "text": "协作机制与激励安排"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "business_cases",
+            "text": "企业案例与经营数据"
+          },
+          {
+            "key": "decision_records",
+            "text": "决策过程与结果记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_technology",
+            "text": "深入讲技术机制时归对应技术领域"
+          },
+          {
+            "key": "subject_required",
+            "text": "只有主体在解释组织或经营机制时才选"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N023",
+      "name": "运动与健康",
+      "lens": {
+        "objects": [
+          {
+            "key": "sports_fitness",
+            "text": "运动技巧、锻炼健身与体能"
+          },
+          {
+            "key": "events_industry",
+            "text": "体育赛事与相关产业"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "body_adaptation",
+            "text": "运动人体适应与训练规律"
+          },
+          {
+            "key": "rules_competition",
+            "text": "竞技规则与赛事制度"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "training_data",
+            "text": "训练与体能数据"
+          },
+          {
+            "key": "event_records",
+            "text": "赛事记录与产业资料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_medicine",
+            "text": "疾病诊疗与医学干预归医学"
+          },
+          {
+            "key": "vs_case_only",
+            "text": "体育只是经济、社会或政治案例时归对应领域"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N024",
+      "name": "热学与物态",
+      "lens": {
+        "objects": [
+          {
+            "key": "phase_change",
+            "text": "物态变化与相变过程"
+          },
+          {
+            "key": "thermal_phenomena",
+            "text": "热现象与能量传递"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "temperature_energy",
+            "text": "温度、热量与能量转换"
+          },
+          {
+            "key": "transition_conditions",
+            "text": "相变条件与临界参数"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "experiment_phenomena",
+            "text": "热学实验与可观察现象"
+          },
+          {
+            "key": "quantitative_laws",
+            "text": "定量规律与测量数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "within_physics",
+            "text": "热与物态机制为主体才选本节点，其他物理分支归物理学第一层"
+          },
+          {
+            "key": "vs_engineering",
+            "text": "利用热现象的设备设计归工程学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N025",
+      "name": "演化生物学",
+      "lens": {
+        "objects": [
+          {
+            "key": "evolution_process",
+            "text": "物种演化与适应过程"
+          },
+          {
+            "key": "selection_mechanism",
+            "text": "选择与演化的机制"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "evolutionary_timescale",
+            "text": "演化时间尺度"
+          },
+          {
+            "key": "trait_change",
+            "text": "性状变化与适应方向"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "fossil_record",
+            "text": "化石记录"
+          },
+          {
+            "key": "comparative_molecular",
+            "text": "比较解剖与分子证据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "engineering_metaphor",
+            "text": "生物结构即使被称为工程奇迹，结论在解释生命演化仍归本节点"
+          },
+          {
+            "key": "vs_medicine",
+            "text": "面向人类健康干预的内容归医学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N026",
+      "name": "植物学",
+      "lens": {
+        "objects": [
+          {
+            "key": "taxonomy_morphology",
+            "text": "分类地位与形态结构"
+          },
+          {
+            "key": "life_cycle",
+            "text": "生命周期与繁殖策略"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "ecological_adaptation",
+            "text": "生态适应"
+          },
+          {
+            "key": "uses",
+            "text": "用途与利用方式"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "morphological_observation",
+            "text": "形态与结构观察"
+          },
+          {
+            "key": "growth_records",
+            "text": "生长过程与栽培记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_agriculture",
+            "text": "以农业生产系统与技术为主体归农学"
+          },
+          {
+            "key": "vs_food_review",
+            "text": "食材品尝与消费评价不构成本节点知识"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N027",
+      "name": "免疫学",
+      "lens": {
+        "objects": [
+          {
+            "key": "cell_types",
+            "text": "免疫细胞类型与分工"
+          },
+          {
+            "key": "molecular_signals",
+            "text": "分子信号与识别机制"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "regulation_relations",
+            "text": "调控关系与级联反应"
+          },
+          {
+            "key": "physiological_role",
+            "text": "生理作用与防御边界"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "mechanism_experiments",
+            "text": "机制性实验证据"
+          },
+          {
+            "key": "disease_boundary",
+            "text": "疾病边界与临床关联材料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_medicine",
+            "text": "以临床诊疗与治疗方案为主体归医学"
+          },
+          {
+            "key": "mechanism_focus",
+            "text": "解释免疫机制本身归本节点"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N028",
+      "name": "人体生物学",
+      "lens": {
+        "objects": [
+          {
+            "key": "body_structure",
+            "text": "人体结构与器官系统"
+          },
+          {
+            "key": "physiological_function",
+            "text": "生理功能与运作"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "system_coordination",
+            "text": "系统间协作"
+          },
+          {
+            "key": "homeostasis",
+            "text": "稳态与调节"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "anatomy_physiology",
+            "text": "解剖与生理学证据"
+          },
+          {
+            "key": "measurement_data",
+            "text": "人体测量与指标数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_medicine",
+            "text": "疾病诊疗与健康干预归医学"
+          },
+          {
+            "key": "vs_sports",
+            "text": "锻炼健身与运动适应归运动与健康"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N029",
+      "name": "生态学",
+      "lens": {
+        "objects": [
+          {
+            "key": "species_relations",
+            "text": "物种间关系与群落"
+          },
+          {
+            "key": "ecosystem",
+            "text": "生态系统及其过程"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "energy_material_flow",
+            "text": "物质循环与能量流动"
+          },
+          {
+            "key": "balance_resilience",
+            "text": "平衡与恢复力"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "field_observation",
+            "text": "野外观察与调查"
+          },
+          {
+            "key": "long_term_monitoring",
+            "text": "长期监测数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_single_species",
+            "text": "单一物种自身机制归生物学其他分支"
+          },
+          {
+            "key": "vs_agriculture",
+            "text": "农业生态以生产为目的时归农学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N030",
+      "name": "板块构造与地球演化",
+      "lens": {
+        "objects": [
+          {
+            "key": "plate_movement",
+            "text": "板块运动与构造作用"
+          },
+          {
+            "key": "earth_evolution",
+            "text": "地球长期演化过程"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "geological_timescale",
+            "text": "地质时间尺度"
+          },
+          {
+            "key": "spatial_pattern",
+            "text": "构造空间格局"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "geological_record",
+            "text": "地层与岩石记录"
+          },
+          {
+            "key": "geophysical_data",
+            "text": "地震与大地测量数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_disaster_engineering",
+            "text": "防灾工程与应对方案归工程学"
+          },
+          {
+            "key": "vs_geography",
+            "text": "区域人地关系归地理学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N031",
+      "name": "港口与物流系统",
+      "lens": {
+        "objects": [
+          {
+            "key": "operation_systems",
+            "text": "港口作业系统与物流链"
+          },
+          {
+            "key": "equipment_positions",
+            "text": "设备、岗位与作业单元"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "scheduling_rules",
+            "text": "调度规则与作业秩序"
+          },
+          {
+            "key": "throughput_constraints",
+            "text": "吞吐约束与瓶颈"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "field_process",
+            "text": "现场流程观察记录"
+          },
+          {
+            "key": "operation_data",
+            "text": "作业量与效率数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_economics",
+            "text": "贸易格局与宏观经济分析归经济学"
+          },
+          {
+            "key": "vs_pure_technology",
+            "text": "单一设备的工作原理、设计参数或技术机制为核心时归工程学；港口整体作业系统、调度和物流链为核心时归本节点。"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N032",
+      "name": "人工智能",
+      "lens": {
+        "objects": [
+          {
+            "key": "models_algorithms",
+            "text": "人工智能模型、算法与系统"
+          },
+          {
+            "key": "applications",
+            "text": "智能应用与能力边界"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "capability_limits",
+            "text": "能力与局限"
+          },
+          {
+            "key": "architecture",
+            "text": "总体架构与组成"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "evaluations",
+            "text": "实验评测与对比结果"
+          },
+          {
+            "key": "system_behavior",
+            "text": "系统实际行为表现"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "prefer_children",
+            "text": "能落入四个下级节点时不停在本层"
+          },
+          {
+            "key": "vs_management",
+            "text": "企业战略应用、不讲机制时归管理学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N033",
+      "name": "人工智能原理",
+      "lens": {
+        "objects": [
+          {
+            "key": "general_mechanisms",
+            "text": "通用模型原理与运行机制"
+          },
+          {
+            "key": "interpretability",
+            "text": "可解释性与算法原理"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "principle_generality",
+            "text": "跨模型的普适规律"
+          },
+          {
+            "key": "mechanism_detail",
+            "text": "机制层面的细节"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "mechanism_experiments",
+            "text": "机制验证实验"
+          },
+          {
+            "key": "theoretical_analysis",
+            "text": "理论分析与推导"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_llm",
+            "text": "聚焦大语言模型家族、训练与记忆机制时归大语言模型"
+          },
+          {
+            "key": "vs_agent",
+            "text": "智能体架构与任务运行归 AI Agent"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N034",
+      "name": "大语言模型",
+      "lens": {
+        "objects": [
+          {
+            "key": "model_family",
+            "text": "模型家族与版本演进"
+          },
+          {
+            "key": "training_memory",
+            "text": "训练、记忆与能力机制"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "scale_params",
+            "text": "规模与参数特征"
+          },
+          {
+            "key": "capability_emergence",
+            "text": "能力表现与涌现特征"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "benchmarks",
+            "text": "评测基准结果"
+          },
+          {
+            "key": "behavior_cases",
+            "text": "典型行为案例"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_principles",
+            "text": "解释跨模型通用原理归人工智能原理"
+          },
+          {
+            "key": "vs_tools",
+            "text": "工具使用与开发实操归 AI工具与开发"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N035",
+      "name": "AI Agent",
+      "lens": {
+        "objects": [
+          {
+            "key": "agent_architecture",
+            "text": "智能体架构与组成"
+          },
+          {
+            "key": "task_execution",
+            "text": "任务规划与运行过程"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "tool_use",
+            "text": "工具调用与编排"
+          },
+          {
+            "key": "memory_planning",
+            "text": "记忆与规划机制"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "run_traces",
+            "text": "运行轨迹与日志"
+          },
+          {
+            "key": "task_cases",
+            "text": "任务完成案例"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_llm",
+            "text": "底层模型本身机制归大语言模型"
+          },
+          {
+            "key": "vs_tools_dev",
+            "text": "以用工具做开发为主体归 AI工具与开发"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N036",
+      "name": "AI工具与开发",
+      "lens": {
+        "objects": [
+          {
+            "key": "tool_usage",
+            "text": "AI 工具使用与工作流"
+          },
+          {
+            "key": "ai_development",
+            "text": "AI 编程与应用开发"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "workflow",
+            "text": "操作流程与协作方式"
+          },
+          {
+            "key": "practical_params",
+            "text": "实操参数与配置"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "demonstrations",
+            "text": "操作演示与过程记录"
+          },
+          {
+            "key": "effect_comparison",
+            "text": "效果对比与产出物"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_principles",
+            "text": "模型原理与机制讲解归人工智能原理或大语言模型"
+          },
+          {
+            "key": "vs_agent",
+            "text": "智能体自身架构机制归 AI Agent"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N037",
+      "name": "战争与军事史",
+      "lens": {
+        "objects": [
+          {
+            "key": "campaigns_battles",
+            "text": "战争、战役与战斗过程"
+          },
+          {
+            "key": "military_institutions",
+            "text": "军事制度与战争体系"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "stages_space",
+            "text": "阶段推进与空间态势"
+          },
+          {
+            "key": "forces_decisions_logistics",
+            "text": "兵力、关键决策与后勤"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "war_records",
+            "text": "战史档案与回忆录"
+          },
+          {
+            "key": "maps_data",
+            "text": "地图、序列与统计资料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_contemporary_conflict",
+            "text": "当代战争与国际冲突以现实博弈为主体时归国际关系与地缘政治"
+          },
+          {
+            "key": "vs_engineering",
+            "text": "武器装备的工程原理归工程学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N038",
+      "name": "文化社会学",
+      "lens": {
+        "objects": [
+          {
+            "key": "cultural_practices",
+            "text": "当代文化实践与生活方式"
+          },
+          {
+            "key": "identity_customs",
+            "text": "身份认同与社会习俗"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "group_relations",
+            "text": "群体关系与社会位置"
+          },
+          {
+            "key": "meaning_in_practice",
+            "text": "实践中的意义与规范"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "social_survey",
+            "text": "社会调查与访谈材料"
+          },
+          {
+            "key": "case_observation",
+            "text": "个案与田野观察"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_culture",
+            "text": "作品与审美表达本身归文化领域，并继续选择其下的具体叶子节点"
+          },
+          {
+            "key": "vs_politics",
+            "text": "以国家权力与主权为核心结论时归政治学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N039",
+      "name": "组织与劳动",
+      "lens": {
+        "objects": [
+          {
+            "key": "labor_relations",
+            "text": "劳动关系与工作组织"
+          },
+          {
+            "key": "work_institutions",
+            "text": "劳动制度与职业结构"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "division_of_labor",
+            "text": "分工与协作方式"
+          },
+          {
+            "key": "rights_interests",
+            "text": "权益、报酬与保障"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "labor_data",
+            "text": "就业与劳动统计数据"
+          },
+          {
+            "key": "worker_cases",
+            "text": "劳动者个案与访谈"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_management",
+            "text": "企业内部经营与管理机制归管理学的组织管理"
+          },
+          {
+            "key": "vs_economics",
+            "text": "宏观就业与产业政策归经济学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N040",
+      "name": "社会变迁",
+      "lens": {
+        "objects": [
+          {
+            "key": "long_term_change",
+            "text": "制度、群体与观念的长期变化"
+          },
+          {
+            "key": "transformation_process",
+            "text": "转型过程与阶段"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "driving_forces",
+            "text": "变迁动力与机制"
+          },
+          {
+            "key": "stage_features",
+            "text": "各阶段特征"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "historical_comparison",
+            "text": "跨时期比较材料"
+          },
+          {
+            "key": "social_statistics",
+            "text": "长期社会统计"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_history",
+            "text": "具体事件与时代过程的重建归历史学"
+          },
+          {
+            "key": "vs_cultural_sociology",
+            "text": "当下习俗与身份实践归文化社会学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N041",
+      "name": "国际关系与地缘政治",
+      "lens": {
+        "objects": [
+          {
+            "key": "state_games",
+            "text": "国家间博弈与外交互动"
+          },
+          {
+            "key": "contemporary_conflicts",
+            "text": "当代国际冲突与地缘安全"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "interests_power",
+            "text": "利益格局与力量对比"
+          },
+          {
+            "key": "alliances_positions",
+            "text": "联盟关系与各方立场"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "official_statements",
+            "text": "官方声明、条约与会议记录"
+          },
+          {
+            "key": "event_timeline",
+            "text": "事件时间线与行动记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_war_history",
+            "text": "历史战争与战役归战争与军事史"
+          },
+          {
+            "key": "vs_political_theory",
+            "text": "意识形态与理论论证本身归政治理论与意识形态"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N042",
+      "name": "政治理论与意识形态",
+      "lens": {
+        "objects": [
+          {
+            "key": "power_sovereignty_theory",
+            "text": "权力、主权与统治的理论"
+          },
+          {
+            "key": "ideologies",
+            "text": "意识形态体系与主张"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "normative_claims",
+            "text": "规范性主张与价值立场"
+          },
+          {
+            "key": "argument_structure",
+            "text": "论证结构与概念体系"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "theory_texts",
+            "text": "理论文本与思想材料"
+          },
+          {
+            "key": "discourse_records",
+            "text": "政治话语与宣传材料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_international_relations",
+            "text": "现实国家博弈与外交事件归国际关系与地缘政治"
+          },
+          {
+            "key": "vs_philosophy",
+            "text": "纯认识论与伦理论证归哲学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N043",
+      "name": "宏观经济学",
+      "lens": {
+        "objects": [
+          {
+            "key": "national_economy",
+            "text": "国家整体经济运行"
+          },
+          {
+            "key": "aggregate_issues",
+            "text": "总量增长、就业、通胀、财政与货币"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "cycles",
+            "text": "经济周期与波动"
+          },
+          {
+            "key": "policy_transmission",
+            "text": "政策工具与传导路径"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "macro_data",
+            "text": "宏观经济统计数据"
+          },
+          {
+            "key": "policy_documents",
+            "text": "财政货币政策文件"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_industrial",
+            "text": "单一产业的结构与竞争归产业经济学"
+          },
+          {
+            "key": "vs_political_economy",
+            "text": "权力与利益如何塑造经济关系归政治经济学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N044",
+      "name": "产业经济学",
+      "lens": {
+        "objects": [
+          {
+            "key": "industry_structure",
+            "text": "具体产业的结构与格局"
+          },
+          {
+            "key": "competition_chain",
+            "text": "竞争关系与上下游链条"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "concentration",
+            "text": "市场集中度与进入壁垒"
+          },
+          {
+            "key": "industrial_policy",
+            "text": "产业政策与监管"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "industry_data",
+            "text": "行业统计与企业数据"
+          },
+          {
+            "key": "chain_mapping",
+            "text": "产业链梳理材料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_macro",
+            "text": "国家总量与周期问题归宏观经济学"
+          },
+          {
+            "key": "vs_management",
+            "text": "单个企业的战略决策归企业战略"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N045",
+      "name": "政治经济学",
+      "lens": {
+        "objects": [
+          {
+            "key": "power_economy",
+            "text": "权力、制度与经济关系"
+          },
+          {
+            "key": "interest_groups",
+            "text": "阶级与利益集团"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "distribution",
+            "text": "财富与利益分配格局"
+          },
+          {
+            "key": "institutional_shaping",
+            "text": "制度对经济行为的塑造"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "institutional_comparison",
+            "text": "制度比较材料"
+          },
+          {
+            "key": "historical_cases",
+            "text": "历史与现实案例"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_macro",
+            "text": "不涉权力结构的总量问题归宏观经济学"
+          },
+          {
+            "key": "vs_politics",
+            "text": "纯政治制度与权力理论归政治学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N046",
+      "name": "投资学",
+      "lens": {
+        "objects": [
+          {
+            "key": "asset_selection",
+            "text": "资产选择与组合构建"
+          },
+          {
+            "key": "trading_positions",
+            "text": "交易、仓位与调仓"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "valuation",
+            "text": "估值水平与判断依据"
+          },
+          {
+            "key": "risk_return",
+            "text": "风险收益与持有期限"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "market_data",
+            "text": "行情与估值数据"
+          },
+          {
+            "key": "trade_records",
+            "text": "实际交易与持仓记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_corporate_finance",
+            "text": "企业融资与资本结构归公司金融"
+          },
+          {
+            "key": "vs_macro",
+            "text": "宏观趋势判断本身归宏观经济学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N047",
+      "name": "公司金融",
+      "lens": {
+        "objects": [
+          {
+            "key": "corporate_funding",
+            "text": "企业融资与资本运作"
+          },
+          {
+            "key": "capital_structure",
+            "text": "资本结构与上市交易"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "funding_cost",
+            "text": "融资成本与条款"
+          },
+          {
+            "key": "deal_structure",
+            "text": "交易结构与安排"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "financial_reports",
+            "text": "财报与审计数据"
+          },
+          {
+            "key": "announcements",
+            "text": "公告与交易文件"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_investment",
+            "text": "投资者视角的买卖与持仓归投资学"
+          },
+          {
+            "key": "vs_strategy",
+            "text": "企业经营方向决策归企业战略"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N048",
+      "name": "艺术",
+      "lens": {
+        "objects": [
+          {
+            "key": "artworks",
+            "text": "艺术作品与形式"
+          },
+          {
+            "key": "creation_methods",
+            "text": "创作方法与艺术传统"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "style_aesthetics",
+            "text": "风格与审美特征"
+          },
+          {
+            "key": "genre_technique",
+            "text": "门类与技法"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "work_analysis",
+            "text": "作品本体分析"
+          },
+          {
+            "key": "creation_records",
+            "text": "创作过程与文献记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_film",
+            "text": "电影与影视内容归下级的电影与影视"
+          },
+          {
+            "key": "vs_cultural_sociology",
+            "text": "作为社会习俗与身份实践归社会学的文化观察"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N049",
+      "name": "电影与影视",
+      "lens": {
+        "objects": [
+          {
+            "key": "films_texts",
+            "text": "电影与影视作品文本"
+          },
+          {
+            "key": "film_theory",
+            "text": "影视理论与批评"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "narrative_language",
+            "text": "叙事结构与镜头语言"
+          },
+          {
+            "key": "genre_movement",
+            "text": "类型与流派"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "close_reading",
+            "text": "文本细读与场面分析"
+          },
+          {
+            "key": "production_materials",
+            "text": "创作与制作材料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_cultural_history",
+            "text": "跨作品跨时期的审美形态变迁归文化史"
+          },
+          {
+            "key": "vs_industry",
+            "text": "产业与市场分析归对应经济或管理节点"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N050",
+      "name": "文化史",
+      "lens": {
+        "objects": [
+          {
+            "key": "cultural_symbols_history",
+            "text": "文化符号与审美的历史变化"
+          },
+          {
+            "key": "customs_meaning_history",
+            "text": "习俗与意义系统的演变"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "era_context",
+            "text": "时代语境"
+          },
+          {
+            "key": "evolution_line",
+            "text": "演变脉络与分期"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "historical_documents",
+            "text": "历史文献与图像材料"
+          },
+          {
+            "key": "relics_works",
+            "text": "遗物与历代作品"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_theory_history",
+            "text": "哲学、政治或经济思想史归对应专业，不吞并"
+          },
+          {
+            "key": "vs_history",
+            "text": "具体人物、事件与制度重建归历史学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N051",
+      "name": "文化观念史",
+      "lens": {
+        "objects": [
+          {
+            "key": "ideas_evolution",
+            "text": "观念的生成与演变"
+          },
+          {
+            "key": "meaning_expression",
+            "text": "意义表达方式的变化"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "concept_lineage",
+            "text": "概念谱系与源流"
+          },
+          {
+            "key": "spread_transformation",
+            "text": "传播路径与变形"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "texts_discourse",
+            "text": "历代文本与话语材料"
+          },
+          {
+            "key": "comparative_reading",
+            "text": "跨时期对照阅读"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_thought_history",
+            "text": "哲学、政治、经济思想史归对应专业领域"
+          },
+          {
+            "key": "vs_symbols",
+            "text": "符号与习俗的整体变迁归上级的文化史口径"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N052",
+      "name": "组织管理",
+      "lens": {
+        "objects": [
+          {
+            "key": "organizational_collaboration",
+            "text": "组织协作与人员机制"
+          },
+          {
+            "key": "operation_mechanisms",
+            "text": "内部运行与流程机制"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "process_design",
+            "text": "流程与制度设计"
+          },
+          {
+            "key": "incentives",
+            "text": "激励与考核安排"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "company_cases",
+            "text": "企业与组织案例"
+          },
+          {
+            "key": "internal_records",
+            "text": "内部制度与运行记录"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_strategy",
+            "text": "企业方向与竞争决策归企业战略"
+          },
+          {
+            "key": "vs_labor",
+            "text": "劳动制度与群体权益议题归社会学的个体与群体处境"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N053",
+      "name": "企业战略",
+      "lens": {
+        "objects": [
+          {
+            "key": "corporate_direction",
+            "text": "企业方向与定位"
+          },
+          {
+            "key": "competition_allocation",
+            "text": "竞争策略与资源配置决策"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "strategic_choice",
+            "text": "战略选择与取舍"
+          },
+          {
+            "key": "transformation_path",
+            "text": "转型路径与节奏"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "business_data",
+            "text": "经营与财务数据"
+          },
+          {
+            "key": "strategy_cases",
+            "text": "战略决策案例"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_technology",
+            "text": "深入讲技术机制归对应技术领域"
+          },
+          {
+            "key": "vs_org_management",
+            "text": "内部协作与运营机制归组织管理"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N054",
+      "name": "体育赛事与产业",
+      "lens": {
+        "objects": [
+          {
+            "key": "event_institutions",
+            "text": "赛事制度与组织"
+          },
+          {
+            "key": "bidding_operation",
+            "text": "申办、运营与产业链"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "commercial_structure",
+            "text": "商业结构与收入模式"
+          },
+          {
+            "key": "stakeholders",
+            "text": "各参与方利益关系"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "event_data",
+            "text": "赛事与观赛数据"
+          },
+          {
+            "key": "industry_records",
+            "text": "产业报告与运营资料"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_sports_skill",
+            "text": "运动技巧与健身内容归运动与健康第一层"
+          },
+          {
+            "key": "vs_economics",
+            "text": "体育仅作一般经济规律案例时归对应经济节点"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N001",
+      "name": "数学",
+      "lens": {
+        "objects": [
+          {
+            "key": "math_objects",
+            "text": "数学对象与结构（数、空间、函数、概率、逻辑关系）"
+          },
+          {
+            "key": "propositions",
+            "text": "定理、猜想与证明"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "rigor_premises",
+            "text": "定义的严格性与成立前提"
+          },
+          {
+            "key": "structure_relations",
+            "text": "结构关系与等价转化"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "derivation",
+            "text": "推导步骤与证明链条"
+          },
+          {
+            "key": "counterexample",
+            "text": "反例、特例与边界情形"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_tool_use",
+            "text": "把数学当作人工智能、工程或金融的底层工具时归对应领域，不自动归数学"
+          },
+          {
+            "key": "vs_history",
+            "text": "以数学家生平、学派恩怨与时代背景为主体时归历史学"
+          }
+        ]
+      }
+    },
+    {
+      "node_key": "N003",
+      "name": "化学",
+      "lens": {
+        "objects": [
+          {
+            "key": "substances",
+            "text": "物质的组成、结构与性质"
+          },
+          {
+            "key": "reactions",
+            "text": "化学反应与变化过程"
+          }
+        ],
+        "attributes": [
+          {
+            "key": "conditions_mechanism",
+            "text": "反应条件与机理"
+          },
+          {
+            "key": "structure_property",
+            "text": "结构与性质的对应关系"
+          }
+        ],
+        "evidence": [
+          {
+            "key": "experiment",
+            "text": "实验现象与操作记录"
+          },
+          {
+            "key": "characterization",
+            "text": "方程式、谱图与结构表征数据"
+          }
+        ],
+        "boundaries": [
+          {
+            "key": "vs_engineering",
+            "text": "以量产工艺、设备与材料工程应用为主体时归工程学"
+          },
+          {
+            "key": "vs_biology",
+            "text": "以生命体内的分子过程与生理功能为主体时归生物学"
+          }
+        ]
+      }
+    }
+  ]
+}

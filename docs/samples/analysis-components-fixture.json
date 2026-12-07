@@ -1,0 +1,517 @@
+{
+  "_meta": {
+    "purpose": "九类组件前端渲染的标准样本（新格式 structure.components + article-anchor-v1）",
+    "note": "article_sha256 已按 sha256(content_markdown 全文 utf-8) 算真值，可用于校验；heading_path 与正文标题严格对应。",
+    "verify_full_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae"
+  },
+  "samples": [
+    {
+      "id": "fixture-full",
+      "video_id": 16,
+      "title": "[样本]Hermes记忆系统解析(九类+两层嵌套)",
+      "content_markdown": "# 开源 AI Agent 框架 Hermes 记忆系统解析\n\n## 一、核心设计原则\n\n提示词缓存优先原则决定了整个系统的信息注入顺序，是后续所有取舍的总开关。\n\n### 2.1 缓存优先的代价\n\n系统提示词按以下固定顺序组装：静态系统指令、工具定义、历史消息、当前输入。\n\n## 二、记忆的分层机制\n\n记忆分为工作记忆与长期记忆两层，冷热数据分离存储，按访问频率迁移。\n\n## 三、检索与写入流程\n\n写入新记忆时系统会依次完成抽取、去重、向量化与落库四个步骤。\n\n## 四、不同框架的属性对比\n\n主流三个框架在记忆容量、延迟与成本上各有侧重。\n\n## 五、角色与职责\n\n系统内几个核心模块各司其职，协作完成一次记忆读写。\n\n## 六、演进与争议\n\n从早期外挂检索到原生亿级记忆，注意力机制走过了几个阶段。\n\n## 七、两条技术路线的对照\n\n“外挂检索”与“原生记忆”代表了两种截然不同的工程哲学。\n\n## 八、关键概念\n",
+      "content_json": {
+        "pipeline_version": "writing-pass-v1",
+        "writing": {
+          "composition_id": 999,
+          "analysis_type_id": "science_explanation"
+        },
+        "structure": {
+          "status": "completed",
+          "anchor_schema_version": "article-anchor-v1",
+          "components": [
+            {
+              "component_id": "c-insight-1",
+              "type": "insight_card",
+              "schema_version": "1.0",
+              "title": "核心洞见",
+              "intro_markdown": "",
+              "items": [
+                {
+                  "statement": "提示词缓存优先是整个系统的总开关，决定信息注入顺序。",
+                  "explanation": "一旦确定缓存优先，后续分层、迁移策略都被它约束。",
+                  "conditions": "适用于长上下文、高频调用场景"
+                }
+              ],
+              "source_refs": [
+                {
+                  "kind": "transcript_time",
+                  "ref": "00:03:12",
+                  "label": "原理段"
+                }
+              ],
+              "fallback_markdown": "**核心洞见**：提示词缓存优先是整个系统的总开关，决定信息注入顺序。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "一、核心设计原则"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 45,
+                "end_offset": 81,
+                "excerpt": "提示词缓存优先原则决定了整个系统的信息注入顺序，是后续所有取舍的总开关。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-causal-1",
+              "type": "causal_chain",
+              "schema_version": "1.0",
+              "title": "缓存优先如何决定组装顺序",
+              "intro_markdown": "",
+              "items": [
+                {
+                  "label": "第一环",
+                  "input_or_cause": "缓存优先原则",
+                  "mechanism": "命中缓存需前缀稳定",
+                  "result": "静态内容前置、动态内容后置",
+                  "conditions": "",
+                  "children": [
+                    {
+                      "component_id": "c-evi-nested",
+                      "type": "evidence_check",
+                      "schema_version": "1.0",
+                      "title": "该顺序的证据分级",
+                      "items": [
+                        {
+                          "claim": "前缀稳定可提升缓存命中率",
+                          "status": "verified",
+                          "explanation": "厂商公开文档给出命中率数据",
+                          "evidence": "官方基准",
+                          "source": "vendor docs",
+                          "limitations": ""
+                        },
+                        {
+                          "claim": "动态内容后置不影响效果",
+                          "status": "supported",
+                          "explanation": "实测无明显质量下降",
+                          "evidence": "内部实验",
+                          "source": "",
+                          "limitations": "样本较小"
+                        }
+                      ],
+                      "source_refs": [],
+                      "fallback_markdown": "证据：前缀稳定提升命中率(已确证)；动态后置不影响效果(有支撑)。"
+                    }
+                  ]
+                },
+                {
+                  "label": "第二环",
+                  "input_or_cause": "固定组装顺序",
+                  "mechanism": "冷热分离",
+                  "result": "最小化延迟与成本",
+                  "conditions": ""
+                }
+              ],
+              "source_refs": [
+                {
+                  "kind": "transcript_time",
+                  "ref": "00:05:40"
+                }
+              ],
+              "fallback_markdown": "缓存优先 → 前缀稳定 → 静态前置动态后置 → 最小化延迟与成本。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "一、核心设计原则",
+                  "2.1 缓存优先的代价"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 100,
+                "end_offset": 137,
+                "excerpt": "系统提示词按以下固定顺序组装：静态系统指令、工具定义、历史消息、当前输入。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-timeline-1",
+              "type": "timeline",
+              "schema_version": "1.0",
+              "title": "记忆范式的演进",
+              "items": [
+                {
+                  "time_or_stage": "早期",
+                  "title": "外挂检索(RAG)",
+                  "description": "把知识放外部库，用时检索。",
+                  "background": "上下文窗口有限",
+                  "turning_point": "",
+                  "impact": "解决了容量但引入检索噪声"
+                },
+                {
+                  "time_or_stage": "近期",
+                  "title": "原生亿级记忆",
+                  "description": "记忆内化进模型侧。",
+                  "background": "长上下文与状态压缩成熟",
+                  "turning_point": "MSA 论文",
+                  "impact": "延迟下降"
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "早期：外挂检索 → 近期：原生亿级记忆。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "六、演进与争议"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 326,
+                "end_offset": 354,
+                "excerpt": "从早期外挂检索到原生亿级记忆，注意力机制走过了几个阶段。",
+                "resolution": "fuzzy_matched"
+              }
+            },
+            {
+              "component_id": "c-steps-1",
+              "type": "process_steps",
+              "schema_version": "1.0",
+              "title": "一次记忆写入的四步",
+              "items": [
+                {
+                  "step_no": 1,
+                  "title": "抽取",
+                  "action": "从对话中抽取候选记忆",
+                  "goal": "找出值得留存的信息",
+                  "result": "候选列表",
+                  "cautions": ""
+                },
+                {
+                  "step_no": 2,
+                  "title": "去重",
+                  "action": "与既有记忆比对合并",
+                  "goal": "避免冗余",
+                  "result": "去重后集合",
+                  "cautions": "注意近义合并"
+                },
+                {
+                  "step_no": 3,
+                  "title": "向量化",
+                  "action": "编码为向量",
+                  "goal": "支持语义检索",
+                  "result": "向量",
+                  "cautions": ""
+                },
+                {
+                  "step_no": 4,
+                  "title": "落库",
+                  "action": "写入记忆库",
+                  "goal": "持久化",
+                  "result": "已存储",
+                  "cautions": ""
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "1.抽取 2.去重 3.向量化 4.落库",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "三、检索与写入流程"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 202,
+                "end_offset": 232,
+                "excerpt": "写入新记忆时系统会依次完成抽取、去重、向量化与落库四个步骤。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-matrix-1",
+              "type": "attribute_matrix",
+              "schema_version": "1.0",
+              "title": "三大框架属性对比",
+              "columns": [
+                {
+                  "key": "capacity",
+                  "label": "记忆容量"
+                },
+                {
+                  "key": "latency",
+                  "label": "延迟"
+                },
+                {
+                  "key": "cost",
+                  "label": "成本"
+                }
+              ],
+              "items": [
+                {
+                  "object_name": "框架A",
+                  "attributes": {
+                    "capacity": "亿级",
+                    "latency": "低",
+                    "cost": "中"
+                  }
+                },
+                {
+                  "object_name": "框架B",
+                  "attributes": {
+                    "capacity": "千万级",
+                    "latency": "中",
+                    "cost": "低"
+                  }
+                },
+                {
+                  "object_name": "框架C",
+                  "attributes": {
+                    "capacity": "百万级",
+                    "latency": "很低",
+                    "cost": "高"
+                  }
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "框架A/B/C 在容量、延迟、成本上各有侧重。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "四、不同框架的属性对比"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 250,
+                "end_offset": 273,
+                "excerpt": "主流三个框架在记忆容量、延迟与成本上各有侧重。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-role-1",
+              "type": "role_relation",
+              "schema_version": "1.0",
+              "title": "核心模块的角色",
+              "items": [
+                {
+                  "role_name": "调度器",
+                  "function": "决定读写时机",
+                  "identity": "控制面",
+                  "inputs": "请求",
+                  "outputs": "读写指令",
+                  "relations": "驱动 存储器"
+                },
+                {
+                  "role_name": "存储器",
+                  "function": "持久化记忆",
+                  "identity": "数据面",
+                  "inputs": "读写指令",
+                  "outputs": "记忆条目",
+                  "relations": "被 调度器 驱动"
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "调度器(控制面) 驱动 存储器(数据面)。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "五、角色与职责"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 287,
+                "end_offset": 312,
+                "excerpt": "系统内几个核心模块各司其职，协作完成一次记忆读写。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-evi-top",
+              "type": "evidence_check",
+              "schema_version": "1.0",
+              "title": "关键论断的证据分级",
+              "items": [
+                {
+                  "claim": "分层存储降低成本",
+                  "status": "verified",
+                  "explanation": "有公开基准",
+                  "evidence": "基准报告",
+                  "source": "官方",
+                  "limitations": ""
+                },
+                {
+                  "claim": "冷热迁移提升命中",
+                  "status": "supported",
+                  "explanation": "实测支持",
+                  "evidence": "实验",
+                  "source": "",
+                  "limitations": ""
+                },
+                {
+                  "claim": "原生记忆一定更好",
+                  "status": "uncertain",
+                  "explanation": "场景相关",
+                  "evidence": "",
+                  "source": "",
+                  "limitations": "缺乏横评"
+                },
+                {
+                  "claim": "外挂检索已过时",
+                  "status": "disputed",
+                  "explanation": "业界有分歧",
+                  "evidence": "",
+                  "source": "",
+                  "limitations": ""
+                },
+                {
+                  "claim": "这是未来方向",
+                  "status": "opinion",
+                  "explanation": "作者判断",
+                  "evidence": "",
+                  "source": "",
+                  "limitations": ""
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "分层降本(已确证)/冷热迁移(有支撑)/原生更好(不确定)/外挂过时(有争议)/未来方向(作者观点)。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "二、记忆的分层机制"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 153,
+                "end_offset": 186,
+                "excerpt": "记忆分为工作记忆与长期记忆两层，冷热数据分离存储，按访问频率迁移。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-pair-1",
+              "type": "paired_cards",
+              "schema_version": "1.0",
+              "title": "两条技术路线",
+              "items": [
+                {
+                  "left_label": "外挂检索",
+                  "left_content": "知识在外部库，用时检索，透明可控。",
+                  "right_label": "原生记忆",
+                  "right_content": "记忆内化进模型，延迟低但黑盒。",
+                  "relation": "对立/取舍"
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "外挂检索(透明可控) vs 原生记忆(低延迟黑盒)。",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "fcbc9b6a4a73b46edc396f56884167b2f37ced5e1cc018fa6e7f8e70cad060ae",
+                "heading_path": [
+                  "七、两条技术路线的对照"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 372,
+                "end_offset": 400,
+                "excerpt": "“外挂检索”与“原生记忆”代表了两种截然不同的工程哲学。",
+                "resolution": "extended_to_unique"
+              }
+            },
+            {
+              "component_id": "c-concept-1",
+              "type": "concept_collection",
+              "schema_version": "1.0",
+              "title": "关键概念",
+              "items": [
+                {
+                  "canonical_name": "提示词缓存",
+                  "context": "命中缓存需前缀稳定",
+                  "importance_reason": "系统总开关",
+                  "aliases": [
+                    "prompt cache"
+                  ],
+                  "anchor_key": "提示词缓存"
+                },
+                {
+                  "canonical_name": "工作记忆",
+                  "context": "高频访问的热数据",
+                  "importance_reason": "决定即时响应",
+                  "aliases": [],
+                  "anchor_key": "工作记忆"
+                },
+                {
+                  "canonical_name": "MSA",
+                  "context": "记忆范式论文",
+                  "importance_reason": "原生记忆转折点",
+                  "aliases": [
+                    "Memory-Scaled Attention"
+                  ],
+                  "anchor_key": "MSA"
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "概念：提示词缓存 / 工作记忆 / MSA。"
+            }
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "fixture-failed",
+      "video_id": 1001,
+      "title": "[样本]结构化失败(只渲正文)",
+      "content_markdown": "# 某视频分析\n\n## 一、概述\n\n这是一段正常的分析正文，结构化 pass 失败了，前端应只渲染这段文字。\n",
+      "content_json": {
+        "pipeline_version": "writing-pass-v1",
+        "writing": {},
+        "structure": {
+          "status": "failed",
+          "components": [],
+          "warnings": [
+            "json_unrecoverable"
+          ]
+        }
+      }
+    },
+    {
+      "id": "fixture-stale",
+      "video_id": 1002,
+      "title": "[样本]anchor指纹过期(丢弃组件)",
+      "content_markdown": "# 已被重新生成的分析\n\n## 一、新的正文\n\n正文已经变了，但组件里的 article_sha256 还是老的，前端应识别不一致，只渲正文。\n",
+      "content_json": {
+        "pipeline_version": "writing-pass-v1",
+        "writing": {},
+        "structure": {
+          "status": "completed",
+          "anchor_schema_version": "article-anchor-v1",
+          "components": [
+            {
+              "component_id": "c-stale",
+              "type": "insight_card",
+              "schema_version": "1.0",
+              "items": [
+                {
+                  "statement": "这条组件的指纹对不上当前正文，应被丢弃。"
+                }
+              ],
+              "source_refs": [],
+              "fallback_markdown": "（过期组件）",
+              "anchor": {
+                "schema_version": "article-anchor-v1",
+                "article_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "heading_path": [
+                  "一、新的正文"
+                ],
+                "heading_occurrence": 1,
+                "start_offset": 0,
+                "end_offset": 5,
+                "excerpt": "正文已经变了"
+              }
+            }
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "fixture-plain",
+      "video_id": 1003,
+      "title": "[样本]旧一体式分析(无组件)",
+      "content_markdown": "# 旧分析\n\n## 一、老办法\n\n这是旧的一体式分析，content_json 里没有 structure.components，前端应保持现有渲染。\n",
+      "content_json": {
+        "pipeline_version": "legacy",
+        "writing": {}
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+# EA-19 Web 服务迁移模板（不是可直接安装的完整单元）。
+#
+# 先在 VPS 只读执行：systemctl cat bili-learning-hub.service；把它原来的 ExecStart
+# 原样抄到下方并只替换旧 .venv 路径。端口、用户、环境变量不得凭空猜测。
+# 确认后由 A 放入 /etc/systemd/system/bili-learning-hub.service.d/release-path.conf，
+# 再 sudo systemctl daemon-reload。release_deploy.sh 会校验 WorkingDirectory，不满足
+# 就拒绝切换，避免 current 已换而 Web 仍从旧目录启动。
+[Service]
+WorkingDirectory=/home/ubuntu/bili-learning-hub-releases/current/server
+# 覆盖主单元的 ExecStart 前必须先清空；将下面的占位内容替换为 VPS 只读探测到的原命令。
+ExecStart=
+# ExecStart=/home/ubuntu/bili-learning-hub-releases/shared/.venv/bin/python -m uvicorn app.main:app <保留原有参数>

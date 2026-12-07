@@ -1,0 +1,14 @@
+{
+  "mount": "/path/to/backup-volume",
+  "allowed_root": "/path/to/backup-volume/identity-backup",
+  "backup_dir": "/path/to/backup-volume/identity-backup/daily",
+  "ssh_config": "/path/to/private/ssh_config",
+  "ssh_host": "identity-backup-read",
+  "pg_restore": "/path/to/pg_restore",
+  "volume_uuid": "UUID-OF-THE-BACKUP-VOLUME",
+  "keep_days": 30,
+  "max_bytes": 2147483648,
+  "min_free_bytes": 1073741824,
+  "min_tables": 56,
+  "timeout_seconds": 600
+}

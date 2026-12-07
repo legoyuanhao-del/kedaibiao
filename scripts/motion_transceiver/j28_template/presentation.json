@@ -1,0 +1,7 @@
+{
+  "schema": "motion-presentation/v1",
+  "binding": { "analysisId": 0, "articleSha256": "", "components": [] },
+  "title": "",
+  "steps": [],
+  "capabilities": { "inspect": false, "theme": false, "accent": false }
+}

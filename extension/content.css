@@ -1,0 +1,1182 @@
+/* Bili Learning Hub 插件面板 —— B 站风格视觉，原生不突兀 */
+/* 设计 token（仅作用于本插件元素，避免污染 B 站页面） */
+#blih-panel,
+#blih-hover-card,
+.blih-login-mask,
+.blih-panel-height-mask {
+  --pink: #fb7299;
+  --pink-press: #e85d86;
+  --pink-hover: #fc8bab;
+  --pink-soft: #ffeef3;
+  --blue: #00aeec;
+  --blue-soft: #e3f6fd;
+  --t1: #18191c;
+  --t2: #61666d;
+  --t3: #9499a0;
+  --line: #e3e5e7;
+  --surface-2: #f6f7f8;
+  --surface-3: #f1f2f4;
+}
+
+#blih-panel {
+  position: fixed;
+  right: 16px;
+  top: 92px;
+  width: min(360px, calc(100vw - 32px));
+  height: 640px;
+  max-height: calc(100vh - 124px);
+  box-sizing: border-box;
+  /* 低于 B 站导航弹窗，保留普通页面上方的面板交互。 */
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: var(--t1);
+  border: 1px solid var(--pink);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.07);
+  overflow: hidden;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  /* X1：鼠标不在面板上时整体 20% 不透明（约 80% 透明），悬停恢复正常 */
+  opacity: 0.2;
+  transition: opacity 0.15s ease;
+}
+
+/* 视频页是可调正文高度的独立面板；空间页仍沿用原来的固定布局。 */
+#blih-panel.blih-video-panel {
+  height: auto;
+  max-height: calc(100vh - 124px);
+}
+#blih-panel.blih-video-panel .blih-body {
+  flex: 0 0 var(--blih-body-height, 460px);
+  height: var(--blih-body-height, 460px);
+}
+
+#blih-panel:hover,
+#blih-panel:focus-within {
+  opacity: 1;
+}
+
+/* X2：无字幕且无段落总结时，正文区收起，面板高度随内容收缩（提示文案仍保留） */
+#blih-panel.blih-no-body {
+  height: auto;
+}
+
+#blih-panel.blih-no-body .blih-body {
+  flex: none;
+  height: auto;
+}
+
+/* 收起态：缩成一个贴边的粉色小钮 */
+#blih-panel.collapsed {
+  width: 40px;
+  height: 40px;
+  grid-template-rows: 1fr;
+  border-radius: 10px;
+  border-color: var(--pink);
+}
+
+#blih-panel.collapsed .blih-actions,
+#blih-panel.collapsed .blih-tabs,
+#blih-panel.collapsed .blih-local-status,
+#blih-panel.collapsed .blih-reading-state,
+#blih-panel.collapsed .blih-data-notice,
+#blih-panel.collapsed .blih-body,
+#blih-panel.collapsed #blih-toggle,
+#blih-panel.collapsed .blih-video-identity,
+#blih-panel.collapsed .blih-menu {
+  display: none;
+}
+
+#blih-reopen { display: none; }
+#blih-panel.collapsed .blih-logo { display: none; }
+#blih-panel.collapsed #blih-reopen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--t1);
+  cursor: pointer;
+  font-size: 0;
+}
+#blih-panel.collapsed #blih-reopen svg { width: 25px; height: 25px; display: block; }
+#blih-panel.collapsed #blih-reopen span { display: none; }
+
+#blih-panel.collapsed .blih-auth-state,
+#blih-panel.collapsed #blih-login {
+  display: none;
+}
+
+#blih-panel.collapsed .blih-title {
+  cursor: pointer;
+}
+
+#blih-panel.collapsed .blih-title {
+  height: 100%;
+  border-bottom: none;
+  padding: 0;
+  justify-content: center;
+}
+
+#blih-panel.collapsed .blih-logo {
+  margin: 0;
+}
+
+/* 头部：粉色 logo 方块 + 名称 + 收起 */
+.blih-title {
+  flex: none;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 视频页用柔和色块分区，避免标题、动作、状态与导航之间连续的硬横线。 */
+#blih-panel.blih-video-panel .blih-title {
+  border-bottom: 0;
+  background: #fff;
+}
+#blih-panel.blih-video-panel .blih-actions {
+  border-bottom: 0;
+  background: var(--surface-3);
+}
+#blih-panel.blih-video-panel .blih-local-status {
+  border-bottom: 0;
+  background: var(--pink-soft);
+}
+#blih-panel.blih-video-panel .blih-data-notice {
+  flex: none;
+  padding: 7px 12px;
+  background: #fff9f4;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#blih-panel.blih-video-panel .blih-data-notice a {
+  color: #8b5b48;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+#blih-panel.blih-video-panel .blih-reading-state {
+  border-bottom: 0;
+  background: var(--surface-3);
+}
+#blih-panel.blih-video-panel .blih-tabs {
+  border-bottom: 0;
+  background: #fff;
+}
+#blih-panel.blih-video-panel .blih-body { background: #fff; }
+
+.blih-video-identity {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.blih-video-title,
+.blih-video-bvid {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blih-video-title { color: var(--t1); font-size: 13px; }
+.blih-video-bvid { color: var(--t3); font-size: 10px; font-weight: 500; }
+
+.blih-menu { position: relative; flex: none; }
+.blih-menu summary {
+  list-style: none;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 24px;
+}
+.blih-menu summary::-webkit-details-marker { display: none; }
+.blih-menu-popover {
+  position: absolute;
+  top: 32px;
+  right: 0;
+  z-index: 2;
+  width: 142px;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .12);
+}
+.blih-menu-popover button { width: 100%; text-align: left; }
+
+.blih-logo {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.blih-logo svg { width: 100%; height: 100%; display: block; }
+
+.blih-title .blih-name {
+  flex: 1;
+}
+
+.blih-auth-state {
+  max-width: 96px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: #f6f7f8;
+  color: var(--t3);
+  font-size: 11px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blih-title button {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 12px;
+  transition: 0.12s;
+}
+
+.blih-title button:hover {
+  background: var(--surface-2);
+  color: var(--t1);
+}
+
+/* 三个资料页签：稳定外壳内的胶囊式分段菜单 */
+.blih-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+}
+
+.blih-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 12px;
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.blih-tabs button:hover {
+  color: var(--t1);
+  background: var(--surface-2);
+}
+
+.blih-tabs button.on {
+  border: 1px solid rgba(232, 93, 134, .3);
+  background: var(--pink-soft);
+  color: var(--pink-press);
+  box-shadow: 0 1px 2px rgba(251, 114, 153, .12);
+  font-weight: 700;
+}
+
+/* 动作区：保存资料和启动模型分析分开 */
+.blih-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.blih-actions.two {
+  grid-template-columns: 1fr 1fr;
+}
+
+#blih-parts-row { grid-template-columns: 1fr; }
+
+.blih-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: 0.12s;
+}
+
+.blih-actions button:hover {
+  background: var(--surface-2);
+  border-color: #d2d4d7;
+  color: var(--t1);
+}
+
+.blih-actions button .blih-ic {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.blih-actions button.primary {
+  border-color: var(--pink);
+  background: var(--pink);
+  color: #fff;
+  font-weight: 600;
+}
+
+.blih-actions button.primary:hover {
+  background: var(--pink-hover);
+  border-color: var(--pink-hover);
+}
+
+/* 状态条 */
+.blih-local-status {
+  flex: none;
+  height: 31px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--t3);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.blih-reading-state {
+  flex: none;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--t3);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.blih-reading-state[data-state="success"] { color: #18a058; }
+.blih-reading-state[data-state="empty"] { color: #8a5a00; }
+.blih-reading-state[data-state="error"] { color: #f85f4e; }
+
+/* 正文高度小弹窗：沿用插件现有遮罩和圆角节奏，不跳转到浏览器设置页。 */
+.blih-panel-height-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.blih-panel-height-dialog {
+  width: 310px;
+  max-width: calc(100vw - 32px);
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .18);
+  color: var(--t1);
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+.blih-panel-height-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.blih-panel-height-head h3 { margin: 0; font-size: 15px; }
+.blih-panel-height-head button { border: 0; background: transparent; color: var(--t3); font-size: 20px; cursor: pointer; }
+.blih-panel-height-dialog p { margin: 10px 0 14px; color: var(--t2); font-size: 12px; line-height: 1.6; }
+.blih-panel-height-dialog input[type="range"] { width: 100%; accent-color: var(--pink); }
+.blih-panel-height-value { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; color: var(--t2); font-size: 12px; }
+.blih-panel-height-value b { color: var(--pink-press); }
+.blih-panel-height-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+.blih-panel-height-actions button { padding: 6px 10px; border: 0; border-radius: 7px; background: var(--pink-soft); color: var(--pink-press); cursor: pointer; font-size: 12px; }
+
+/* 内容区 */
+.blih-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px 12px;
+  line-height: 1.65;
+  font-size: 13px;
+  color: var(--t2);
+  white-space: pre-wrap;
+}
+
+/* Tab 内容进入：只动正文区，加载态与最终内容都复用同一节奏。 */
+.blih-content-enter {
+  animation: blih-content-enter 250ms ease-out both;
+}
+@keyframes blih-content-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blih-tabs button { transition-duration: 1ms; }
+  .blih-content-enter { animation: none; }
+}
+
+@media (max-width: 480px) {
+  #blih-panel { right: 8px; top: 8px; width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+  .blih-title { padding-left: 9px; padding-right: 8px; }
+  .blih-tabs { padding: 0 6px; }
+  .blih-tabs button { font-size: 11px; }
+  .blih-actions { padding-left: 8px; padding-right: 8px; }
+}
+.blih-body-model {
+  overflow: hidden;
+  white-space: normal;
+  padding-top: 8px;
+}
+/* 批量(UP主)模式：body 用 flex 纵向，让视频列表撑满、去掉上下空白 */
+#blih-panel.space-mode .blih-body {
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+}
+/* 1B: AI 总结失败时的「诊断详情」按钮 + 弹窗 */
+.blih-diag-btn {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--t3);
+  background: none;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.blih-diag-btn:hover { color: var(--t2); background: var(--surface-2); }
+#blih-diag-overlay {
+  position: fixed; inset: 0; z-index: 100002;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex; align-items: center; justify-content: center;
+}
+.blih-diag-modal {
+  width: 520px; max-width: 90vw; max-height: 70vh;
+  display: flex; flex-direction: column;
+  background: #fff; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+}
+.blih-diag-modal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+  font-weight: 700; font-size: 13px; color: var(--t1);
+}
+.blih-diag-close { border: none; background: none; font-size: 18px; color: var(--t3); cursor: pointer; line-height: 1; }
+
+/* M26.2 多分P 下载弹窗（复用诊断弹窗外观） */
+.blih-diag-overlay {
+  position: fixed; inset: 0; z-index: 100002;
+  background: rgba(0, 0, 0, 0.4);
+  display: flex; align-items: center; justify-content: center;
+}
+.blih-parts-modal { width: 560px; }
+.blih-parts-toolbar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+.blih-parts-toolbar button { font-size: 12px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+.blih-parts-hint { font-size: 11px; color: var(--t3); margin-left: auto; }
+.blih-parts-list { overflow: auto; padding: 6px 14px; max-height: 46vh; }
+.blih-part-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; color: var(--t2); cursor: pointer; }
+.blih-pstat { margin-left: auto; font-size: 11px; color: var(--t3); white-space: nowrap; }
+.blih-pdot { font-weight: 700; }
+.blih-pdot.on { color: #18a058; }
+.blih-pdot.off { color: #d03050; }
+.blih-parts-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.blih-parts-progress { flex: 1; font-size: 12px; color: var(--t2); line-height: 1.5; }
+.blih-parts-retry { margin-left: 6px; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+.blih-parts-start { padding: 6px 16px; }
+.blih-diag-modal-body {
+  margin: 0; padding: 12px 14px; overflow: auto;
+  white-space: pre-wrap; font-size: 12px; line-height: 1.6; color: var(--t2);
+  font-family: inherit;
+}
+
+.blih-body b {
+  color: var(--t1);
+}
+
+.blih-model-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  line-height: 1.6;
+}
+
+.blih-model-box p {
+  margin: 0;
+  color: var(--t2);
+}
+
+.blih-model-muted {
+  color: var(--t3) !important;
+  font-size: 12px;
+}
+
+.blih-model-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  white-space: pre-wrap;
+}
+
+.blih-model-content h2,.blih-model-content h3,.blih-model-content h4,.blih-model-content h5{margin:12px 0 6px;color:var(--t1);line-height:1.35;}
+.blih-model-content p{margin:6px 0;color:var(--t2);}
+.blih-model-content ul{margin:6px 0;padding-left:20px;}
+.blih-model-meta{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--t2);}
+.blih-model-subtabs{display:flex;border-bottom:1px solid var(--line);}
+.blih-model-subtabs button{border:0!important;border-radius:0!important;background:transparent!important;color:var(--t2)!important;}
+.blih-model-subtabs button.on{color:var(--pink)!important;border-bottom:2px solid var(--pink)!important;font-weight:700;}
+.blih-structure-card{padding:8px 0;border-bottom:1px solid var(--line);}
+.blih-merge-notice,.blih-merge-guide{padding:8px;border-radius:6px;background:#fff3d8;color:#8a5a00;font-size:12px;}
+.blih-merge-guide button{margin-left:6px;border:0;background:var(--pink);color:#fff;border-radius:5px;cursor:pointer;}
+
+.blih-model-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1.15fr .75fr .75fr;
+  gap: 8px;
+}
+
+.blih-model-box button,
+.blih-login-dialog button {
+  height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--t2);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.blih-model-box button.primary,
+.blih-login-dialog button.primary {
+  border-color: var(--pink);
+  background: var(--pink);
+  color: #fff;
+}
+
+.blih-login-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 24, 32, 0.28);
+}
+
+.blih-login-dialog {
+  all: initial;
+  display: block;
+  width: 300px;
+  max-width: 90vw;
+  max-height: 86vh;
+  overflow-y: auto;
+  padding: 18px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  color: var(--t1);
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+}
+/* 登录确认按钮：整宽、明显，避免被裁切/看不到 */
+.blih-login-dialog .blih-login-submit-btn {
+  display: block !important;
+  width: 100%;
+  height: 38px;
+  margin-top: 6px;
+  border: 1px solid #fb7299 !important;
+  border-radius: 6px;
+  background: #fb7299 !important;
+  color: #fff !important;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 36px;
+  text-align: center;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.blih-login-dialog h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+
+.blih-login-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 10px;
+  color: var(--t2);
+  font-size: 12px;
+}
+
+.blih-login-dialog input,
+.blih-login-dialog select {
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--t1);
+}
+
+.blih-login-close {
+  float: right;
+  width: 26px;
+  padding: 0 !important;
+}
+
+.blih-login-error {
+  min-height: 18px;
+  margin-bottom: 8px;
+  color: #f85f4e;
+  font-size: 12px;
+}
+
+.blih-status {
+  color: var(--t3);
+}
+
+.blih-error {
+  color: #f85f4e;
+}
+
+/* 时间戳：B 站蓝、可点 */
+.blih-time {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin-right: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.blih-time:hover {
+  background: #d2eefb;
+}
+
+/* 列表页悬停摘要卡 */
+#blih-hover-card {
+  position: absolute;
+  width: 344px;
+  max-height: 340px;
+  z-index: 1001;
+  display: none;
+  overflow: hidden;
+  background: #ffffff;
+  color: var(--t1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+#blih-hover-card.visible {
+  display: block;
+}
+
+.blih-hover-head {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.blih-hover-head::before {
+  content: "▶";
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--pink);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  flex: none;
+}
+
+.blih-hover-body {
+  max-height: 290px;
+  overflow: auto;
+  padding: 12px 14px 14px;
+  white-space: pre-wrap;
+  line-height: 1.65;
+  font-size: 13px;
+  color: var(--t2);
+}
+
+
+/* ===== M8 批量抓取面板 ===== */
+.blih-batch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--t2);
+  padding: 1px 2px 2px;
+  gap: 4px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.blih-batch-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+.blih-batch-tools .blih-link {
+  background: none;
+  border: none;
+  color: #00aeec;
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0 2px;
+}
+.blih-batch-tools .btn-primary-sm {
+  background: var(--primary, #00aeec);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.blih-batch-tools .btn-primary-sm:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+/* 表头 */
+.blih-batch-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+  color: var(--t3);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 2px;
+}
+.blih-batch-h-check { width: 14px; flex: none; }
+.blih-batch-h-title { flex: 1 1 auto; }
+.blih-batch-h-meta { width: 75px; flex: none; text-align: center; }
+.blih-batch-h-status { width: 22px; flex: none; text-align: center; }
+
+/* 列表：在 space-mode 的 flex body 里撑满剩余高度并内部滚动（去掉上下死空白） */
+.blih-batch-list {
+  flex: 1 1 auto;
+  min-height: 80px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.blih-batch-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.blih-batch-row:hover { background: rgba(0, 174, 236, 0.08); }
+.blih-batch-row.is-paid {
+  opacity: 0.72;
+  cursor: default;
+}
+.blih-batch-row.is-paid:hover {
+  background: #f7f8fa;
+}
+.blih-batch-row input { flex: none; }
+.blih-batch-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--t1);
+}
+.blih-batch-meta { width: 75px; flex: none; font-size: 10px; color: var(--t3); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.blih-paid-tag {
+  margin-left: 5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #f1f2f3;
+  color: #9499a0;
+  font-size: 10px;
+  font-style: normal;
+}
+
+/* 双状态列 */
+.blih-batch-status {
+  width: 22px;
+  flex: none;
+  font-size: 12px;
+  padding: 1px 0;
+  border-radius: 3px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.blih-batch-status.status-queued { color: #9499a0; background: #f1f2f3; }
+.blih-batch-status.status-fetching { color: #00aeec; background: #e3f6fd; }
+.blih-batch-status.status-importing { color: #00aeec; background: #e3f6fd; }
+.blih-batch-status.status-success { color: #52c41a; background: #f0fbea; }
+.blih-batch-status.status-failed { color: #f85f4e; background: #fff0ef; }
+.blih-batch-status.status-no-sub { color: #faad14; background: #fffbe6; }
+.blih-batch-status.status-paid { color: #9499a0; background: #f1f2f3; }
+
+
+/* 底部操作区 */
+.blih-batch-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding-top: 3px;
+  flex-wrap: nowrap;
+}
+.blih-batch-foot button {
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.blih-batch-foot button:hover { background: var(--surface-2); }
+.blih-batch-foot button.primary { background: #fb7299; border-color: #fb7299; color: #fff; }
+.blih-batch-foot button.primary:hover { background: var(--pink-hover); }
+.blih-batch-pager { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; }
+.blih-batch-pager button { font-size: 11px; padding: 4px 8px; }
+.blih-batch-pager button:disabled { opacity: 0.3; cursor: default; }
+.blih-batch-select { font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.blih-batch-foot button[disabled] { opacity: 0.4; cursor: not-allowed; }
+
+
+
+
+/* 停止按钮 */
+button.blih-danger {
+  background: #fff;
+  border: 1px solid #f85f4e;
+  color: #f85f4e;
+}
+button.blih-danger:hover { background: #fff0ef; }
+button.blih-danger:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 批量进度汇总 */
+.blih-batch-summary {
+  font-weight: 600;
+  color: #18191c;
+}
+
+
+/* M17.1: 批量页消除上方留白 */
+.blih-local-status {
+  padding: 4px 14px;
+  font-size: 11px;
+}
+.blih-actions {
+  padding: 6px 12px;
+  gap: 6px;
+}
+
+/* M17.2: 顶部批量操作按钮 */
+.btn-primary-sm {
+  background: #00aeec;
+  color: #fff;
+  border: none;
+  padding: 4px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  margin-left: 8px;
+}
+.btn-primary-sm:disabled {
+  background: #ccc;
+  cursor: not-allowed;
+}
+
+/* M17.4: 时长+日期列宽（已在上面统一定义） */
+
+/* M17.2: 底部只保留翻页 */
+
+/* #4 单视频面板：服务器已有标记 */
+.blih-srv{font-weight:700;margin-left:2px;}
+.blih-srv.on{color:#18a058;}
+.blih-srv.off{color:#d03050;}
+
+/* U8-EXT: 仅单视频阅读面板；批量/悬停/账号弹窗沿原样式。 */
+#blih-panel.blih-video-panel { width:min(380px,calc(100vw - 32px)); font-size:13px; }
+#blih-panel.blih-video-panel:focus-within { opacity:1; }
+#blih-panel.blih-video-panel .blih-title { box-sizing:border-box;height:40px;min-height:40px;padding:0 10px;gap:5px;flex:none; }
+#blih-panel.blih-video-panel .blih-name { flex:1;font-size:13px;color:#18191c;white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-auth-state { font-size:11px;padding:2px;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-video-context { padding:4px 12px 4px;flex:none;min-width:0; }
+#blih-panel.blih-video-panel .blih-full-title { margin:0;min-width:0; }
+#blih-panel.blih-video-panel .blih-full-title summary { cursor:pointer;list-style:none; }
+#blih-panel.blih-video-panel .blih-full-title summary::-webkit-details-marker { display:none; }
+#blih-panel.blih-video-panel .blih-video-title { display:block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:13px;line-height:1.5;font-weight:650;white-space:nowrap;overflow-wrap:normal; }
+#blih-panel.blih-video-panel .blih-video-bvid { display:none; }
+#blih-panel.blih-video-panel .blih-actions { padding:5px 12px;gap:6px;border-bottom:0;grid-template-columns:repeat(2,minmax(0,1fr)); }
+#blih-panel.blih-video-panel .blih-actions button { min-height:30px;padding:4px 5px;font-size:12px; }
+#blih-panel.blih-video-panel .blih-actions .primary { background:#fff5f8;color:#b52659;border-color:#ef9eb6; }
+#blih-panel.blih-video-panel #blih-library { color:#087da4;border-color:#89cce0;background:#f5fcff; }
+#blih-panel.blih-video-panel .blih-local-status { display:flex;align-items:center;gap:8px;flex-wrap:wrap;height:auto;min-height:25px;padding:3px 12px;border:0;white-space:normal;overflow:visible;color:#566171;font-size:11px; }
+#blih-panel.blih-video-panel .blih-local-status span { white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-data-notice { margin:0;padding:2px 12px 5px;border:0;background:transparent;font-size:11px;line-height:1.5;color:#61666d;flex:none; }
+#blih-panel.blih-video-panel .blih-data-notice summary { color:#087da4;cursor:pointer; }
+#blih-panel.blih-video-panel .blih-data-notice p { margin:5px 0; }
+#blih-panel.blih-video-panel .blih-reading-state { margin:0 12px 4px;padding:5px 8px;border:0;border-radius:5px;background:#fff3f7;color:#a92b55;font-size:11px; }
+#blih-panel.blih-video-panel .blih-reading-state[data-state="error"] { color:#a32929;background:#fff0ed; }
+#blih-panel.blih-video-panel .blih-tabs { padding:0 10px 4px;gap:4px; }
+#blih-panel.blih-video-panel .blih-tabs button { border-radius:0;height:30px;font-size:13px; }
+#blih-panel.blih-video-panel .blih-tabs button.on { border:0;border-bottom:2px solid #e95586;background:#fff;color:#b52659;box-shadow:none; }
+#blih-panel.blih-video-panel .blih-body,#blih-panel.blih-video-panel .blih-body-model { overflow:auto;white-space:normal;background:#fff;padding:7px 12px 10px;font-size:13px;line-height:1.7; }
+#blih-panel.blih-video-panel .blih-reader-document { min-width:0;overflow-wrap:anywhere; }
+#blih-panel.blih-video-panel .blih-reader-note,#blih-panel.blih-video-panel .blih-reader-empty { color:#5d6877;font-size:12px;line-height:1.7;padding:6px 0; }
+#blih-panel.blih-video-panel .blih-reader-downloads { display:flex;gap:6px;margin-top:12px;padding-top:7px;border-top:1px solid #edf0f3; }
+#blih-panel.blih-video-panel .blih-reader-downloads button { background:#fff;border:1px solid #dce3e9;border-radius:5px;color:#4c5d70;padding:5px 9px;font:inherit;font-size:12px;cursor:pointer; }
+#blih-panel.blih-video-panel .blih-reader-footer { display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;border-top:1px solid #e8edf1;position:relative;font-size:12px;flex:none; }
+#blih-panel.blih-video-panel .blih-reader-footer button { font:inherit;font-size:12px;border:0;color:#4a5c72;background:#fff;padding:3px 0;cursor:pointer; }
+#blih-panel.blih-video-panel .blih-reader-footer summary { cursor:pointer; }
+#blih-panel.blih-video-panel .blih-reader-footer nav { position:absolute;bottom:100%;left:10px;right:10px;max-height:min(280px,40vh);overflow:auto;padding:10px;background:#fff;border:1px solid #dce4eb;border-radius:7px;box-shadow:0 4px 16px #0002; }
+#blih-panel.blih-video-panel .blih-reader-footer nav button { display:block;width:100%;text-align:left;padding:5px 0; }
+#blih-panel.blih-video-panel .blih-menu-popover { right:0;left:auto;max-height:min(340px,55vh);width:190px;overflow:auto;padding:8px;z-index:4; }
+#blih-panel.blih-video-panel .blih-menu-popover a { display:block;color:#4d6074;text-decoration:none;padding:6px;font-size:12px; }
+#blih-panel.blih-video-panel .blih-menu-version { display:block;color:#5d6877;border-top:1px solid #e7ebef;padding:6px;font-size:11px; }
+#blih-panel.blih-video-panel .blih-material-chapter { position:relative;padding:0 0 8px 12px;border-left:1px solid #cadce7;margin:8px 0 0 5px; }
+#blih-panel.blih-video-panel .blih-material-chapter h3 { margin:0 0 5px;font-size:13px;line-height:1.7; }
+#blih-panel.blih-video-panel .blih-material-chapter p { margin:4px 0;font-size:13px; }
+#blih-panel.blih-video-panel .blih-original-summary { margin-top:10px;border-top:1px solid #edf0f4;padding-top:8px; }
+#blih-panel.blih-video-panel .blih-original-summary>summary { cursor:pointer;color:#556879;font-size:12px; }
+#blih-panel.blih-video-panel.collapsed { width:40px;height:40px;max-height:40px; }
+#blih-panel.blih-video-panel.collapsed .blih-video-context,#blih-panel.blih-video-panel.collapsed .blih-reader-footer,#blih-panel.blih-video-panel.collapsed .blih-auth-state { display:none; }
+@media(max-width:480px) { #blih-panel.blih-video-panel { width:calc(100vw - 16px); } }
+#blih-panel.blih-video-panel .blih-transcript-row { display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;margin:0;padding:3.5px 0;border-bottom:1px solid #edf0f4; }
+#blih-panel.blih-video-panel .blih-transcript-row span { min-width:0;white-space:pre-wrap;overflow-wrap:anywhere; }
+#blih-panel.blih-video-panel .blih-status,#blih-panel.blih-video-panel .blih-error { white-space:pre-wrap; }
+
+/* 正文的声明高度包含padding；固定头/底栏不被content-box额外高度推出外框。 */
+#blih-panel.blih-video-panel .blih-body { box-sizing:border-box;flex:0 1 var(--blih-body-height,460px);min-height:0; }
+#blih-panel.blih-video-panel.blih-no-body .blih-body { flex:none;height:auto; }
+
+/* 0.1.43：只有视频面板最小化为完整Logo按钮，不影响空间/批量面板。 */
+#blih-panel.blih-video-panel.collapsed > :not(.blih-title) { display:none; }
+#blih-panel.blih-video-panel.collapsed .blih-title { box-sizing:border-box;width:100%;height:100%;min-height:0;padding:0;gap:0;justify-content:center;font-size:0; }
+#blih-panel.blih-video-panel.collapsed .blih-title > :not(#blih-reopen) { display:none; }
+#blih-panel.blih-video-panel.collapsed #blih-reopen { box-sizing:border-box;display:inline-flex;flex:none;align-items:center;justify-content:center;width:100%;height:100%;padding:0;gap:0;font-size:0; }
+#blih-panel.blih-video-panel.collapsed #blih-reopen svg { flex:none;width:25px;height:25px;display:block; }
+#blih-panel.blih-video-panel.collapsed #blih-reopen span { display:none; }
+
+/* 机械分行的时间标签固定在前；仅此局部对齐，不压其它阅读正文。 */
+#blih-panel.blih-video-panel .blih-material-time-row,
+#blih-panel.blih-video-panel .blih-material-heading { display:flex;align-items:flex-start;gap:6px; }
+#blih-panel.blih-video-panel .blih-material-time-row > .blih-time,
+#blih-panel.blih-video-panel .blih-material-heading > .blih-time { flex:none;margin-right:0;white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-material-time-row > span,
+#blih-panel.blih-video-panel .blih-material-heading > span { flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere; }
+#blih-panel.blih-video-panel .blih-material-prefix { white-space:pre-wrap; }
+
+/* 单视频当次明确同意：常显披露紧邻主按钮，详细说明仍可展开。 */
+
+/* 0.1.44：四个独立收录状态与常显说明摘要共用一行；全文仅浮层展开。 */
+
+/* 临时阅读状态居中；两侧操作各占自然宽度，中间长文只在自身省略。 */
+#blih-panel.blih-video-panel .blih-reader-footer { display:grid;grid-template-columns:auto minmax(0,1fr) auto; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reader-directory { grid-column:1;min-width:max-content;white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reader-top { grid-column:3;min-width:max-content;white-space:nowrap; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reading-state { grid-column:2;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reading-state[data-state="loading"] { color:#61666d; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reading-state[data-state="success"] { color:#18a058; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reading-state[data-state="empty"] { color:#8a5a00; }
+#blih-panel.blih-video-panel .blih-reader-footer > #blih-reading-state[data-state="error"] { color:#a32929; }
+
+/* 仅本轮单视频主签与收录状态；长全称保完整，批量按钮不受影响。 */
+#blih-panel.blih-video-panel .blih-tabs { grid-template-columns:minmax(0,.75fr) minmax(0,1.15fr) minmax(0,1.15fr); }
+#blih-panel.blih-video-panel .blih-tabs button { min-width:0;padding:0 3px;white-space:nowrap;overflow:visible; }
+#blih-panel.blih-video-panel #blih-save-all { white-space:normal;overflow-wrap:anywhere;line-height:1.5; }
+#blih-panel.blih-video-panel #blih-save-all:disabled,
+#blih-panel.blih-video-panel #blih-save-all:disabled:hover { color:#66717d;background:#f3f4f5;border-color:#d6dce2;cursor:default;opacity:1;box-shadow:none; }
+
+/* 0.1.52：五个平级入口，每项状态就地显示；字号不靠省略/换行挤入。 */
+#blih-panel.blih-video-panel .blih-tabs { grid-template-columns:repeat(2,minmax(0,2fr)) repeat(3,minmax(0,3fr));gap:2px;padding:0 6px 4px; }
+#blih-panel.blih-video-panel .blih-tabs button { --tab-color:#64748b;--tab-bg:#f1f5f9;gap:2px;padding:0 2px;font-size:12px;min-width:0;white-space:nowrap;color:var(--tab-color);border:0;border-bottom:2px solid transparent;border-radius:4px 4px 0 0; }
+#blih-panel.blih-video-panel .blih-tabs button[data-primary="transcript"] { --tab-color:#009bd3;--tab-bg:#eefaff; }
+#blih-panel.blih-video-panel .blih-tabs button[data-primary="model"] { --tab-color:#f59f00;--tab-bg:#fff9eb; }
+#blih-panel.blih-video-panel .blih-tabs button[data-primary="analysis"] { --tab-color:#ef5b8d;--tab-bg:#fff1f6; }
+#blih-panel.blih-video-panel .blih-tabs button[data-primary="motion"] { --tab-color:#b45309;--tab-bg:#fff7ed; }
+#blih-panel.blih-video-panel .blih-tabs button.on,#blih-panel.blih-video-panel .blih-tabs button:hover { color:var(--tab-color);background:var(--tab-bg);box-shadow:none; }
+#blih-panel.blih-video-panel .blih-tabs button.on { border-bottom-color:var(--tab-color); }
+#blih-panel.blih-video-panel .blih-tab-ready { flex:none;width:9px;font-size:11px;color:#18a058;visibility:hidden; }
+#blih-panel.blih-video-panel .is-ready .blih-tab-ready { visibility:visible; }
+#blih-panel.blih-video-panel .blih-title { position:relative; }
+#blih-panel.blih-video-panel .blih-disclosure { align-self:stretch;display:flex;align-items:center;flex:none; }
+#blih-panel.blih-video-panel #blih-inline-consent { display:flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border:1px solid #94a3b8;border-radius:50%;background:#fff;color:#475569;font-size:13px; }
+#blih-panel.blih-video-panel .blih-disclosure-popover { display:none;position:absolute;top:calc(100% - 2px);left:6px;right:6px;z-index:8;padding:10px;border:1px solid #dce4eb;border-radius:7px;background:#fff;box-shadow:0 4px 16px #0002;max-height:min(300px,50vh);overflow:auto;white-space:normal; }
+#blih-panel.blih-video-panel .blih-disclosure-popover p { margin:0;color:#4e5d70;font-size:12px;line-height:1.7; }
+#blih-panel.blih-video-panel .blih-disclosure-popover a { color:#087da4;text-decoration:underline; }
+#blih-panel.blih-video-panel .blih-disclosure:hover .blih-disclosure-popover,
+#blih-panel.blih-video-panel .blih-disclosure:focus-within .blih-disclosure-popover { display:block; }
+#blih-panel.blih-height-adjusting { opacity:1 !important; }
+@media(min-width:760px) { .blih-panel-height-mask { box-sizing:border-box;padding-right:400px; } }
+#blih-panel.blih-video-panel .blih-motion-card { margin:0 0 10px;padding:10px;border:1px solid #f3dcc7;border-radius:6px;background:#fff7ed; }
+#blih-panel.blih-video-panel .blih-motion-card h3 { margin:0;font-size:14px; }
+#blih-panel.blih-video-panel .blih-motion-card p { margin:6px 0 0;font-size:12px; }
+#blih-panel.blih-video-panel .blih-motion-link { display:inline-block;padding:6px 10px;border:1px solid #d6b599;border-radius:5px;color:#b45309;background:#fff7ed;text-decoration:none; }
+
+/* v0.1.53: only the selected, expanded motion tab owns a WebGL iframe. */
+#blih-panel .blih-body:has(.blih-motion-reader) { padding:0; overflow:hidden; }
+#blih-panel .blih-motion-reader { display:flex; flex-direction:column; width:100%; height:100%; min-height:0; }
+#blih-panel .blih-motion-slot { flex:1; min-height:0; width:100%; }
+#blih-panel .blih-motion-embed { display:block; border:0; width:100%; height:100%; background:transparent; }
+#blih-panel .blih-motion-options { display:flex; gap:4px; overflow-x:auto; max-width:100%; flex:none; }
+#blih-panel .blih-motion-options button { flex:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:inherit; padding:3px 8px; border:1px solid #ccc; border-radius:5px; cursor:pointer; color:inherit; background:white; }
+#blih-panel .blih-motion-options button[aria-pressed="true"] { font-weight:700; border-color:currentColor; }
+#blih-panel .blih-motion-reader > .blih-motion-link { font-size:11px; text-align:right; padding:2px 8px; flex:none; }
+
+#blih-panel .blih-connection-region{position:relative}#blih-panel .blih-connection-region button{width:100%;text-align:left}#blih-panel .blih-connection-region button:disabled{opacity:.45;cursor:not-allowed}#blih-panel .blih-connection-tip{display:none;position:absolute;right:0;top:100%;width:100%;box-sizing:border-box;padding:10px;border-radius:8px;background:#24364a;color:#fff;font-size:12px;line-height:1.6;pointer-events:none;box-shadow:0 4px 18px #0002}#blih-panel .blih-connection-region[data-closed=true]:hover .blih-connection-tip,#blih-panel .blih-connection-region[data-closed=true]:focus .blih-connection-tip{display:block}
+
+#blih-panel #blih-auth-state[hidden]{display:none}
+
+#blih-panel .blih-context-bar { display:flex;flex:none;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 12px;border-top:1px solid #dae2e8;background:#fafbfc;font-size:12px }
+#blih-panel .blih-context-bar[hidden],#blih-panel .blih-context-bar [hidden],#blih-panel.collapsed .blih-context-bar { display:none }
+#blih-panel .blih-context-bar button { font:inherit;font-weight:650;text-align:left;border:0;border-radius:4px;background:#e6f6fc;color:#087da4;padding:4px 7px;cursor:pointer }
+#blih-panel .blih-context-hint { overflow-wrap:anywhere;font-size:11px }
+#blih-panel .blih-menu-popover { max-width:calc(100vw - 40px);max-height:70vh;overflow:auto }
+#blih-panel .blih-menu-popover summary { cursor:pointer;padding:4px;font-size:12px }
+#blih-panel.blih-video-panel .blih-auth-state { max-width:116px }
+
+/* 暖纸面板与独立浮层沿用同一套纸色、墨色与链接色。 */
+#blih-panel[data-theme="warm-paper"],
+html[data-kdb-theme="warm-paper"] :is(.blih-panel-height-mask,.blih-login-mask,#blih-hover-card,#blih-panel.space-mode) {
+  --pink:#795935;
+  --pink-hover:#694d30;
+  --pink-press:#6e441b;
+  --pink-soft:#f6e9d7;
+  --blue:#3b5972;
+  --blue-soft:#eef3f7;
+  --line:#e3ddd2;
+  --surface-2:#f7f4ee;
+  --surface-3:#f4f0e8;
+  --t1:#1c1917;
+  --t2:#2e2924;
+  --t3:#71685d;
+}
+#blih-panel[data-theme="warm-paper"] {
+  background:var(--surface-3);
+  border-color:var(--line);
+  color:var(--t2);
+  box-shadow:0 4px 16px #5147371a;
+}
+#blih-panel[data-theme="warm-paper"] :is(.blih-title,.blih-reader-footer,.blih-tabs,.blih-video-context,.blih-actions,.blih-context-bar) {
+  background:var(--surface-3);
+  border-color:var(--line);
+}
+#blih-panel[data-theme="warm-paper"] .blih-body {
+  background:#fff;
+  color:var(--t2);
+  border-block:1px solid var(--line);
+}
+#blih-panel[data-theme="warm-paper"] :is(.blih-name,.blih-video-title,h2,h3,h4) { color:var(--t1) }
+#blih-panel[data-theme="warm-paper"] :is(.blih-menu summary,.blih-tab-rail button,.blih-title button,.blih-reader-meta,.blih-menu-popover button) {
+  color:#534b42;
+  border-color:var(--line);
+}
+#blih-panel[data-theme="warm-paper"] .blih-actions button.primary:not(:disabled) {
+  background:#f6e9d7;
+  border-color:#d7bc96;
+  color:#6e441b;
+  font-weight:700;
+}
+#blih-panel[data-theme="warm-paper"] .blih-actions button.primary:not(:disabled):hover { background:#eedac0 }
+#blih-panel[data-theme="warm-paper"] #blih-library { background:#fff;border-color:#ddd5c7;color:#3f3832 }
+#blih-panel[data-theme="warm-paper"] #blih-library:hover { background:#f7f4ee }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button[data-primary="official"] { --tab-color:#636970; --tab-bg:#f0efea; }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button[data-primary="transcript"] { --tab-color:#2e6f8e; --tab-bg:#ebf3f7; }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button[data-primary="model"] { --tab-color:#a66a14; --tab-bg:#faf2e3; }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button[data-primary="analysis"] { --tab-color:#a84a5e; --tab-bg:#f9ecef; }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button[data-primary="motion"] { --tab-color:#9c5221; --tab-bg:#f8efe8; }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-tabs button.on {
+  color:var(--tab-color);
+  font-weight:700;
+  background:#fff;
+  border-bottom:2px solid var(--tab-color);
+}
+#blih-panel[data-theme="warm-paper"] :is(.blih-time,a,.time-link,.summary-time-link,.time-control) {
+  color:var(--blue);
+  background:var(--blue-soft);
+}
+#blih-panel[data-theme="warm-paper"] :is(.blih-time,a,.time-link,.summary-time-link,.time-control):hover { background:#e2ecf4 }
+#blih-panel[data-theme="warm-paper"] :is(.blih-context-bar button,#blih-reader-top) {
+  color:#5c4326;
+  background:#fff;
+  border:1px solid #d8cfc1;
+  border-radius:5px;
+  padding:3px 7px;
+}
+#blih-panel[data-theme="warm-paper"] :is(.blih-context-bar button,#blih-reader-top):hover { background:#f7f2ea }
+#blih-panel[data-theme="warm-paper"] .blih-context-hint { color:var(--t3) }
+#blih-panel[data-theme="warm-paper"] .blih-reading-state { color:var(--t2);background:var(--surface-2) }
+#blih-panel[data-theme="warm-paper"] .blih-reading-state[data-state="error"],
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-reader-footer > #blih-reading-state[data-state="error"] { color:#785020 }
+#blih-panel.blih-video-panel[data-theme="warm-paper"] .blih-reader-footer > #blih-reading-state[data-state="success"],
+#blih-panel[data-theme="warm-paper"] .blih-tab-ready { color:#4f684b }
+#blih-panel[data-theme="warm-paper"] line[stroke="#fb7299"] { stroke:#a47746 }
+#blih-panel[data-theme="warm-paper"] line[stroke="#00aeec"] { stroke:#4e7494 }
+html[data-kdb-theme="warm-paper"] :is(.blih-panel-height-dialog,.blih-login-dialog,#blih-hover-card) { background:#fff;border-color:var(--line);color:var(--t2) }
+html[data-kdb-theme="warm-paper"] .blih-login-dialog .blih-login-submit-btn { background:#3e4854!important;border-color:#3e4854!important }

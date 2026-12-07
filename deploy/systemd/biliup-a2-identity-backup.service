@@ -1,0 +1,10 @@
+[Unit]
+Description=Verify and rotate daily PostgreSQL identity archives
+After=biliup-a2-identity-db.service
+
+[Service]
+Type=oneshot
+UMask=0077
+EnvironmentFile=/etc/bili-identity-backup/service.env
+ExecStart=/usr/bin/python3 -I -B /usr/local/libexec/bili-identity-backup.py dump --config ${BILI_IDENTITY_BACKUP_CONFIG}
+TimeoutStartSec=15min

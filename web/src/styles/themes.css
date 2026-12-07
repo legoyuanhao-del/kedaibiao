@@ -1,0 +1,258 @@
+/* 公共阅读色板。paper 系列统一暖纸色阶，经典模式保留各旧组件原有的局部色差。 */
+:root,
+[data-theme="warm-paper"] {
+  --ui-canvas: #ECE6DA;
+  --ui-card: #FFFFFF;
+  --ui-soft: #F3EFE7;
+  --ui-nav: rgba(255, 255, 255, 0.96);
+  --ui-text: #171411;
+  --ui-secondary: #5E554B;
+  --ui-muted: #857A6E;
+  --ui-prose: #2E2924;
+  --ui-action: #B94E34;
+  --ui-action-hover: #9F3F28;
+  --ui-selected-ink: #9E3D26;
+  --ui-note-ink: #8A5212;
+  --ui-inactive-bg: #F2EEE6;
+  --ui-inactive-ink: #A39A8E;
+  --ui-card-shadow: 0 1px 3px rgba(34, 26, 16, .06), 0 6px 18px rgba(34, 26, 16, .04);
+  --ui-nav-line: #D8CEBF;
+  --ui-nav-shadow: 0 1px 6px rgba(34, 26, 16, .05);
+  --ui-line: #D9CFC0;
+  --ui-line-strong: #D6C9B2;
+  --ui-accent: #C25E44;
+  --ui-accent-hover: #A84C34;
+  --ui-accent-soft: #FBECE7;
+  --ui-accent-line: #DFAA9B;
+  --ui-second: #C47B2B;
+  --ui-link: #935915;
+  --ui-second-hover: #A6651E;
+  --ui-secondary-soft: #FBF3E4;
+  --ui-secondary-line: #E6CFA5;
+  --ui-note: #FAF3E6;
+  --ui-note-rule: #C47B2B;
+  --ui-method: #EDF3F8;
+  --ui-method-line: #CBD9E6;
+  --ui-method-ink: #2E4F6B;
+  --ui-contrast: #F3EEF7;
+  --ui-contrast-line: #D8CEE5;
+  --ui-contrast-ink: #57446B;
+  --ui-conclusion: #2A3340;
+  --ui-conclusion-ink: #FFFFFF;
+  --ui-success: #486750;
+  --ui-success-soft: #E9F0E6;
+  --ui-error: #984337;
+  --ui-focus: #A6651E;
+  --ui-shadow: rgba(65, 48, 28, .10);
+  --ui-card-veil: rgba(255, 253, 249, .76);
+  --paper-method: var(--ui-method);
+  --paper-method-line: var(--ui-method-line);
+  --paper-method-ink: var(--ui-method-ink);
+  --paper-note: var(--ui-note);
+  --paper-contrast: var(--ui-contrast);
+  --paper-conclusion-ink: var(--ui-conclusion-ink);
+  --paper-success-soft: var(--ui-success-soft);
+  --paper-note-stripe: inset 3px 0 var(--ui-note-rule);
+  --paper-accent-hover: var(--ui-accent-hover);
+  --paper-accent-line: var(--ui-accent-line);
+  --paper-accent-soft: var(--ui-accent-soft);
+  --paper-card: var(--ui-card);
+  --paper-contrast-ink: var(--ui-contrast-ink);
+  --paper-contrast-line: var(--ui-contrast-line);
+  --paper-error: var(--ui-error);
+  --paper-line: var(--ui-line);
+  --paper-line-strong: var(--ui-line-strong);
+  --paper-link: var(--ui-link);
+  --paper-muted: var(--ui-muted);
+  --paper-nav: var(--ui-nav);
+  --paper-second: var(--ui-second);
+  --paper-secondary: var(--ui-secondary);
+  --paper-secondary-line: var(--ui-secondary-line);
+  --paper-secondary-soft: var(--ui-secondary-soft);
+  --paper-shadow: var(--ui-shadow);
+  --paper-soft: var(--ui-soft);
+  --paper-success: var(--ui-success);
+  --paper-text: var(--ui-text);
+  --status-quick-ink: var(--ui-secondary);
+  --status-quick-bg: var(--ui-soft);
+  --status-transcript-ink: var(--ui-method-ink);
+  --status-transcript-bg: var(--ui-method);
+  --status-formal-ink: var(--ui-note-ink);
+  --status-formal-bg: var(--ui-secondary-soft);
+  --status-analysis-ink: var(--ui-selected-ink);
+  --status-analysis-bg: var(--ui-accent-soft);
+  --status-motion-ink: var(--ui-contrast-ink);
+  --status-motion-bg: var(--ui-contrast);
+  --auth-accent-rgb: 194,94,68;
+  --auth-card-rgb: 255,255,255;
+  --auth-input-rgb: 243,239,231;
+  --auth-line-rgb: 217,207,192;
+  --auth-text-rgb: 23,20,17;
+  --auth-secondary-rgb: 94,85,75;
+  --auth-link-rgb: 147,89,21;
+}
+
+/* 前台阅读面的光照、纸面与排版共用同一组层级。 */
+html[data-theme="warm-paper"] .reader-shell {
+  & > .nav {
+    border-bottom: 1px solid var(--ui-nav-line);
+    box-shadow: var(--ui-nav-shadow);
+  }
+
+  & :is(.library .sidebar, .desktop-filter-bar, .library .card, .mobile-article,
+        .mobile-filter-tabs, .account .panel, .account .plugin-connection,
+        .detail .main-col > .content, .toolbar[data-detail-tools] > :is(.reading-directory,
+        .request-box, .motion-request, .export-box, .display-box)) {
+    background: var(--ui-card);
+    border: 1px solid var(--ui-line);
+    box-shadow: var(--ui-card-shadow);
+  }
+
+  & .detail .workspace { margin-top: 12px; }
+  & .detail .sticky-head { padding-inline: 16px; border-radius: 10px; }
+  & .detail .main-col > .content {
+    border-radius: 12px;
+    padding: 0 clamp(14px, 2.5vw, 36px) 24px;
+    color: var(--ui-prose);
+  }
+  & .detail .main-col:has(> .material-tabs) > .content::after { content: none; }
+
+  & :is(.resolve-link .link-entry, .resolve-link form button:enabled) {
+    background: var(--ui-action);
+    border-color: var(--ui-action);
+    color: white;
+    font-weight: 700;
+  }
+  & :is(.resolve-link .link-entry, .resolve-link form button:enabled):hover {
+    background: var(--ui-action-hover);
+    border-color: var(--ui-action-hover);
+  }
+  & .resolve-link input { background: var(--ui-soft); }
+  & :is(.sidebar .creator.on, .sort-fields button.on) {
+    border: 1px solid var(--ui-accent-line);
+    background: var(--ui-accent-soft);
+    color: var(--ui-selected-ink);
+    font-weight: 700;
+  }
+  & .nav .brand.router-link-exact-active {
+    text-decoration: underline;
+    text-decoration-color: var(--ui-accent);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 5px;
+  }
+  & :is(.nav .ntab.on, .nav .user-menu .router-link-exact-active,
+        .detail .tabs .tab.on, .mobile-detail-tabs button.on, .material-tabs button.on) {
+    background: var(--ui-accent-soft);
+    color: var(--ui-selected-ink);
+    box-shadow: inset 0 -3px var(--ui-accent);
+    font-weight: 700;
+  }
+  & :is(.label.off, .mobile-content-state:not(.yes)) {
+    background: var(--ui-inactive-bg);
+    color: var(--ui-inactive-ink);
+  }
+  & :is(.card .title, .mobile-article h3, .head h1, .mobile-detail-title, .content h2, .content h3) {
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  & :is(.markdown-body, .analysis-body, .ts-unit-body, .sa-section-body) { color: var(--ui-prose); }
+  & .analysis-body :is(h1, h2, h3):not(.component-card *) {
+    border-inline-start: 4px solid var(--ui-accent);
+    border-bottom: 1px solid var(--ui-line);
+    padding: .15em 0 .35em .65em;
+    color: var(--ui-text);
+    font-weight: 700;
+  }
+  & .analysis-body .sa-section-head { border-left: 0; }
+}
+
+@media (max-width: 767px) {
+  html[data-theme="warm-paper"] .reader-shell {
+    & .mobile-articles { gap: 9px; }
+    & .mobile-article { padding: 10px 8px; border-radius: 8px; }
+    & .mobile-detail-reading:not(.motion-active) .workspace { margin-inline: 8px; }
+    & .mobile-detail-reading.motion-active .main-col > .content { padding: 0; }
+  }
+}
+
+[data-theme="classic"] {
+  --ui-canvas: #F6F7F8;
+  --ui-card: #FFFFFF;
+  --ui-soft: #F6F7F8;
+  --ui-nav: rgba(255, 255, 255, 0.95);
+  --ui-text: #18191C;
+  --ui-secondary: #61666D;
+  --ui-muted: #9499A0;
+  --ui-line: #E3E5E7;
+  --ui-line-strong: #C9CDD1;
+  --ui-accent: #FB7299;
+  --ui-accent-hover: #E85D86;
+  --ui-accent-soft: #FFEEF3;
+  --ui-accent-line: #FBC6D5;
+  --ui-second: #00AEEC;
+  --ui-link: #0077A8;
+  --ui-second-hover: #0088BE;
+  --ui-secondary-soft: #E3F6FD;
+  --ui-secondary-line: #A8DDF2;
+  --ui-note: #FFF5E6;
+  --ui-note-rule: #FB7299;
+  --ui-method: #EEF6FF;
+  --ui-method-line: #CFE4FF;
+  --ui-method-ink: #216B8D;
+  --ui-contrast: #F4F0FF;
+  --ui-contrast-line: #DFD2F8;
+  --ui-contrast-ink: #7655A8;
+  --ui-conclusion: #FFFDFD;
+  --ui-conclusion-ink: #18191C;
+  --ui-success: #2F9E44;
+  --ui-success-soft: #D4F7DD;
+  --ui-error: #B42318;
+  --ui-focus: #00AEEC;
+  --ui-shadow: rgba(0, 0, 0, .06);
+  --ui-card-veil: #fffdf8ba;
+  --paper-method: initial;
+  --paper-method-line: initial;
+  --paper-method-ink: initial;
+  --paper-note: initial;
+  --paper-contrast: initial;
+  --paper-conclusion-ink: initial;
+  --paper-success-soft: initial;
+  --paper-note-stripe: none;
+  --paper-accent-hover: initial;
+  --paper-accent-line: initial;
+  --paper-accent-soft: initial;
+  --paper-card: initial;
+  --paper-contrast-ink: initial;
+  --paper-contrast-line: initial;
+  --paper-error: initial;
+  --paper-line: initial;
+  --paper-line-strong: initial;
+  --paper-link: initial;
+  --paper-muted: initial;
+  --paper-nav: initial;
+  --paper-second: initial;
+  --paper-secondary: initial;
+  --paper-secondary-line: initial;
+  --paper-secondary-soft: initial;
+  --paper-shadow: initial;
+  --paper-soft: initial;
+  --paper-success: initial;
+  --paper-text: initial;
+  --status-quick-ink: initial;
+  --status-quick-bg: initial;
+  --status-transcript-ink: initial;
+  --status-transcript-bg: initial;
+  --status-formal-ink: initial;
+  --status-formal-bg: initial;
+  --status-analysis-ink: initial;
+  --status-analysis-bg: initial;
+  --status-motion-ink: initial;
+  --status-motion-bg: initial;
+  --auth-accent-rgb: 251,114,153;
+  --auth-card-rgb: 255,255,255;
+  --auth-input-rgb: 250,251,252;
+  --auth-line-rgb: 227,231,237;
+  --auth-text-rgb: 37,56,79;
+  --auth-secondary-rgb: 100,116,139;
+  --auth-link-rgb: 0,155,211;
+}

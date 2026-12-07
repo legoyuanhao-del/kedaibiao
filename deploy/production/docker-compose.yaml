@@ -1,0 +1,152 @@
+# =============================================================================
+# biliup 生产栈模板（C1 开放注册 / SuperTokens 身份）
+# =============================================================================
+# 由谁注入真实值：A 管理线程 / 产品方。本文件只含占位符，禁止写入真实密钥。
+#
+# 架构边界（不得混用）：
+#   - 身份库 = PostgreSQL（SuperTokens Core 专用，只放身份/会话/验证令牌）
+#   - 业务库 = biliup SQLite（users/credits/ledger/jobs/产物；仍归本项目架构）
+#   - 禁止「半套身份、半套业务」：Core 起不来则受保护接口 503，不得回退手机号密码。
+#
+# 版本锁定（与 C5/C6/C7 正式候选一致；旧 11.2.0 不得进生产）：
+#   Core  supertokens/supertokens-postgresql:12.2.0
+#   PG    postgres:16.10-alpine
+#
+# 使用方式：
+#   1. cp .env.example .env   # 由 A 注入真实密钥
+#   2. docker compose --env-file .env -f docker-compose.yaml up -d
+#   详细步骤见 CUTOVER.md 与 README.md
+# =============================================================================
+
+name: biliup-prod-auth
+
+services:
+  postgres:
+    # 身份专用 PostgreSQL。业务 SQLite 绝不放进本容器。
+    image: postgres:16.10-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-biliup_auth}
+      # 由 A 注入；.env.example 中为占位符
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须在 .env 设置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-supertokens}
+      # 生产建议关闭 postgres 自带的 host 信任，只接受密码认证（镜像默认已是 md5/scram）
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-biliup_auth} -d ${POSTGRES_DB:-supertokens}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    volumes:
+      # 命名卷：身份数据。备份/恢复见 CUTOVER.md「身份库 dump」。
+      - biliup-prod-identity-pgdata:/var/lib/postgresql/data
+    # 生产默认不对外暴露 5432；仅 compose 网络内 Core 可达。
+    # 如需宿主机诊断，由 A 显式打开并绑定 127.0.0.1：
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+    networks:
+      - identity
+
+  core:
+    # 版本锁定 12.2.0。healthcheck 必须用 /users：它会真实访问 PostgreSQL 与
+    # 默认 tenant；/hello 只说明 Java 进程已监听，不等于可接注册。
+    image: supertokens/supertokens-postgresql:12.2.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRESQL_CONNECTION_URI: postgresql://${POSTGRES_USER:-biliup_auth}:${POSTGRES_PASSWORD:?必须在 .env 设置 POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-supertokens}
+      DISABLE_TELEMETRY: "true"
+      # 生产 Core 不对外映射端口；API 容器经服务名直连。
+      # 如需宿主机上的 systemd API 直连 Core，由 A 显式打开并绑定 127.0.0.1：
+      # ports:
+      #   - "127.0.0.1:3567:3567"
+    healthcheck:
+      # /users 是只读请求，却会真实经过 Core 的数据库与默认 tenant 初始化。
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3567/users | grep -q '\"status\":\"OK\"'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+    networks:
+      - identity
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/production/api.Dockerfile
+    image: biliup-prod-api:latest
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+    environment:
+      # ---- 业务数据（SQLite + 产物）。挂载宿主机生产 data 目录，由 A 配置只读/读写。----
+      BLIH_DATA_DIR: /state/data
+      # ---- SuperTokens 身份 ----
+      BLIH_SUPERTOKENS_CONNECTION_URI: http://core:3567
+      # 生产域名（填写运营者实际使用的站点源，不写进 API domain）
+      BLIH_API_DOMAIN: ${PUBLIC_SITE_URL:?必须设置对外站点网址}
+      BLIH_WEBSITE_DOMAIN: ${PUBLIC_SITE_URL:?必须设置对外站点网址}
+      BLIH_ALLOWED_ORIGINS: ${PUBLIC_SITE_URL:?必须设置对外站点网址}
+      # ---- 管理员受信反代证明：由 A 注入随机长密钥；绝不能空 ----
+      BLIH_TRUSTED_PROXY_PROOF: ${BLIH_TRUSTED_PROXY_PROOF:?必须在 .env 设置 BLIH_TRUSTED_PROXY_PROOF}
+      # ---- 服务令牌：批量脚本/worker 内部调用；由 A 注入 ----
+      BLIH_SERVICE_TOKEN: ${BLIH_SERVICE_TOKEN:-}
+      # ---- SMTP：SuperTokens 验证邮件 / 找回密码。产品方未提供前保持空，
+      #      此时验证邮件不会发出（不是本地 mailbox 替身）。----
+      # SuperTokens Python SDK 0.31 的 SMTP 通过 email_delivery 配置；
+      # 下列变量供应用侧读取后组装 SMTP 服务（见 deploy/production/README.md）。
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TLS: ${SMTP_TLS:-true}
+      # 生产禁止本地 mailbox 替身
+      BLIH_LOCAL_MAILBOX_DIR: ""
+      # 容器内不走宿主代理
+      HTTP_PROXY: ""
+      HTTPS_PROXY: ""
+      http_proxy: ""
+      https_proxy: ""
+      NO_PROXY: core,postgres,localhost,127.0.0.1
+      no_proxy: core,postgres,localhost,127.0.0.1
+      TZ: Asia/Shanghai
+    ports:
+      # 反代（Caddy/Nginx）终止 TLS 后转发到本端口。默认只绑本机。
+      - "${API_BIND:-127.0.0.1:8765}:8765"
+    volumes:
+      # 业务库与产物仍在宿主机，与现有 systemd 部署共用同一 data 实体。
+      # A 切换前必须确认：容器内用户可读写该路径，或改为命名卷并迁移数据。
+      - ${HOST_DATA_DIR:-/home/ubuntu/bili-learning-hub/data}:/state/data
+    networks:
+      - identity
+
+  # 可选：分析 worker。与现有 systemd worker 二选一，不同时跑两套。
+  # 默认注释掉；若启用，A 必须先停用 bili-worker.service，避免双 worker 抢队列。
+  # worker:
+  #   image: biliup-prod-api:latest
+  #   restart: unless-stopped
+  #   depends_on:
+  #     api:
+  #       condition: service_started
+  #   command: ["python", "-m", "app.worker"]
+  #   environment:
+  #     BLIH_DATA_DIR: /state/data
+  #     BLIH_SUPERTOKENS_CONNECTION_URI: http://core:3567
+  #     WORKER_CONCURRENCY: "3"
+  #   volumes:
+  #     - ${HOST_DATA_DIR:-/home/ubuntu/bili-learning-hub/data}:/state/data
+  #   networks:
+  #     - identity
+
+networks:
+  identity:
+    driver: bridge
+
+volumes:
+  # 身份库唯一持久化卷。备份命令见 CUTOVER.md。
+  biliup-prod-identity-pgdata:

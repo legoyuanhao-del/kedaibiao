@@ -1,0 +1,1023 @@
+{
+  "version": "taxonomy-v2",
+  "source": "blueprint §2.12.6b 二级内容簇初稿（2026-08-12 定）；范围外节点自 v1 原样复制",
+  "note": "阶段2 学科树：8 个一级学科的二级层替换为内容簇（数学/物理/化学/生物/地球=学习/技术突破/一般科普；政治=当下国际/国内/历史；经济=宏观/产业/民生/思想制度；社会=思想理论/变革政策/个体群体/文化观察）。旧学科式二级节点不在本版本出现。",
+  "warnings": [],
+  "nodes": [
+    {
+      "node_key": "N001",
+      "name": "数学",
+      "slug": "mathematics",
+      "parent": null,
+      "definition": "研究形式结构、数量、空间、变化、概率和逻辑关系。只有视频核心在解释数学对象或推导时才选；把数学当作AI或工程的底层工具，不自动归数学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -3,
+        "x_min": -3,
+        "x_max": -3,
+        "y_center": 3,
+        "y_min": 2,
+        "y_max": 3,
+        "reason": "形式规律最不依赖社会制度，整体高度理论化"
+      }
+    },
+    {
+      "node_key": "N002",
+      "name": "物理学",
+      "slug": "physics",
+      "parent": null,
+      "definition": "研究物质、能量、运动、力和自然基本规律。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -3,
+        "x_min": -3,
+        "x_max": -2,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 3,
+        "reason": "研究客体自然规律，同时包含实验与应用"
+      }
+    },
+    {
+      "node_key": "N003",
+      "name": "化学",
+      "slug": "chemistry",
+      "parent": null,
+      "definition": "研究物质组成、结构、性质及化学变化。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -3,
+        "x_min": -3,
+        "x_max": -2,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 3,
+        "reason": "研究物质组成与变化，主体不依赖社会结构"
+      }
+    },
+    {
+      "node_key": "N004",
+      "name": "生物学",
+      "slug": "biology",
+      "parent": null,
+      "definition": "研究生命体、生命机制、演化及生态关系。医学诊疗和健康干预若成为主体，应优先考虑医学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -2,
+        "x_min": -3,
+        "x_max": -1,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "生命规律偏自然，同时覆盖观察、实验与应用"
+      }
+    },
+    {
+      "node_key": "N005",
+      "name": "地球科学",
+      "slug": "earth-science",
+      "parent": null,
+      "definition": "研究地球结构、地质过程、气候海洋及地球演化。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -2,
+        "x_min": -3,
+        "x_max": -1,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "地球客体过程偏自然，理论与实证并存"
+      }
+    },
+    {
+      "node_key": "N006",
+      "name": "工程学",
+      "slug": "engineering",
+      "parent": null,
+      "definition": "研究如何把自然规律转化为可设计、建造、运行和优化的系统。不要与泛称科技合并。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -2,
+        "x_min": -2,
+        "x_max": -1,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": 0,
+        "reason": "以自然规律设计和运行人造系统，明显偏实践"
+      }
+    },
+    {
+      "node_key": "N007",
+      "name": "计算机科学",
+      "slug": "computer-science",
+      "parent": null,
+      "definition": "研究计算、算法、软件、信息系统和人工智能。标题出现数学不代表归数学；主体解释AI机制、模型结构或软件系统时优先归计算机科学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "底层依赖数学与算法，系统和应用受技术情境影响"
+      }
+    },
+    {
+      "node_key": "N008",
+      "name": "哲学",
+      "slug": "philosophy",
+      "parent": null,
+      "definition": "研究概念、价值、认识、存在和论证体系。哲学思想的发展归哲学史，不建立统一思想史节点。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 0,
+        "x_min": -1,
+        "x_max": 2,
+        "y_center": 3,
+        "y_min": 2,
+        "y_max": 3,
+        "reason": "概念与规范高度理论化，部分命题跨时代，部分依赖社会思想"
+      }
+    },
+    {
+      "node_key": "N009",
+      "name": "历史学",
+      "slug": "history",
+      "parent": null,
+      "definition": "以证据重建和解释具体人物、事件、制度、战争、运动及时代过程。观念或理论本身的发展应优先进入对应思想领域。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 1,
+        "y_min": 0,
+        "y_max": 2,
+        "reason": "研究具体时代与事件，依赖情境但以解释为主"
+      }
+    },
+    {
+      "node_key": "N010",
+      "name": "社会学",
+      "slug": "sociology",
+      "parent": null,
+      "definition": "研究群体、制度、阶层、组织、身份、社会习俗、生活方式和社会关系。文化社会学承接当代文化实践、社会习俗与身份认同；作品和审美表达仍归文化。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 2,
+        "reason": "研究社会结构与群体关系，明显依赖社会情境"
+      }
+    },
+    {
+      "node_key": "N011",
+      "name": "政治学",
+      "slug": "political-science",
+      "parent": null,
+      "definition": "研究权力、国家、政治制度、政治行为、国际关系和意识形态。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 3,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "权力、国家和制度高度依赖人类社会结构"
+      }
+    },
+    {
+      "node_key": "N012",
+      "name": "经济学",
+      "slug": "economics",
+      "parent": null,
+      "definition": "研究国家与社会的资源配置、生产消费、宏观运行、产业和经济制度。宏观经济学包含国家整体经济发展的过程，不因对象是发展中国家而另设产品节点。与金融学横轴相近，但整体更偏理论解释。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 3,
+        "reason": "社会制度依赖明显，整体偏理论解释但包含政策应用"
+      }
+    },
+    {
+      "node_key": "N013",
+      "name": "金融学",
+      "slug": "finance",
+      "parent": null,
+      "definition": "研究资产定价、投资、资本市场、公司融资和风险配置，整体比经济学更偏实践应用。金融视频使用经济学原理不构成双重分类。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": -1,
+        "y_min": -3,
+        "y_max": 1,
+        "reason": "与经济学横轴相近，更偏资产、市场和资金配置实践"
+      }
+    },
+    {
+      "node_key": "N014",
+      "name": "语言",
+      "slug": "language",
+      "parent": null,
+      "definition": "研究和教授语言技能、语音语法、文字、语义、翻译与语言演化。小说、诗歌等文学作品仍归文化下的文学；怎样设计语言课程才归教育与学习。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 2,
+        "reason": "语言结构具有稳定规律，也由社会文化长期塑造"
+      }
+    },
+    {
+      "node_key": "N015",
+      "name": "文化",
+      "slug": "culture",
+      "parent": null,
+      "definition": "人类创造、表达、保存和传播意义的主知识领域。视频不能只停在文化，必须继续选第二层。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 1,
+        "y_min": -2,
+        "y_max": 3,
+        "reason": "意义、作品与审美高度依赖文化情境，理论实践跨度大"
+      }
+    },
+    {
+      "node_key": "N016",
+      "name": "管理学",
+      "slug": "management",
+      "parent": null,
+      "definition": "研究组织、企业、战略、运营、领导、创新和管理决策。只有主体在解释组织或经营机制时才选。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": -1,
+        "y_min": -3,
+        "y_max": 1,
+        "reason": "研究组织内部决策与运行，社会情境和实践性都强"
+      }
+    },
+    {
+      "node_key": "N017",
+      "name": "心理学",
+      "slug": "psychology",
+      "parent": null,
+      "definition": "研究认知、情绪、行为、人格和心理机制。个人感受或鸡汤不自动成为心理学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 2,
+        "reason": "心智机制具有跨群体规律，也受文化和社会关系影响"
+      }
+    },
+    {
+      "node_key": "N018",
+      "name": "法学",
+      "slug": "law",
+      "parent": null,
+      "definition": "研究法律规范、权利义务、司法制度和法律解释。只提到政策法规不自动归法学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 3,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "法律由制度建立，同时横跨法理与司法实践"
+      }
+    },
+    {
+      "node_key": "N019",
+      "name": "医学",
+      "slug": "medicine",
+      "parent": null,
+      "definition": "研究疾病、诊断、治疗、预防和健康干预。解释一般生命机制时优先考虑生物学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": -1,
+        "y_min": -3,
+        "y_max": 1,
+        "reason": "以生命规律为基础，目标是诊断、治疗和健康干预"
+      }
+    },
+    {
+      "node_key": "N020",
+      "name": "教育与学习",
+      "slug": "education",
+      "parent": null,
+      "definition": "研究学习方法、教学、课程设计、教育制度和人的培养。具体学科课程仍归对应内容领域，不能因课程形式自动归入教育与学习。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "人的培养依赖社会制度，同时包含学习理论与教学实践"
+      }
+    },
+    {
+      "node_key": "N021",
+      "name": "农学",
+      "slug": "agriculture",
+      "parent": null,
+      "definition": "研究种植、养殖、农业生产系统、农业技术和农业生态。只有持续解释农业生产或技术知识时才选；食材品尝、价格比较和消费评价不属于农学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": 0,
+        "reason": "以生物和环境规律为基础，目标是农业生产实践"
+      }
+    },
+    {
+      "node_key": "N022",
+      "name": "地理学",
+      "slug": "geography",
+      "parent": null,
+      "definition": "研究空间分布、区域、人地关系和地理过程。纯旅游记录不自动归地理学。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 0,
+        "x_min": -2,
+        "x_max": 2,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "自然地理与人文地理横跨两端，理论和应用都存在"
+      }
+    },
+    {
+      "node_key": "N023",
+      "name": "运动与健康",
+      "slug": "sports-health",
+      "parent": null,
+      "definition": "结合B站内容生态形成的主知识领域，覆盖运动技巧、锻炼健身、运动人体与健康，以及体育赛事和产业。疾病诊疗仍归医学；体育只是经济或政治案例时归对应领域。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 0,
+        "x_min": -1,
+        "x_max": 2,
+        "y_center": -1,
+        "y_min": -3,
+        "y_max": 0,
+        "reason": "横跨身体规律与体育社会活动，整体偏实践"
+      }
+    },
+    {
+      "node_key": "N031",
+      "name": "港口与物流系统",
+      "slug": "port-logistics",
+      "parent": "N006",
+      "definition": "",
+      "content_status": "inactive",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": -1,
+        "reason": "人造基础设施及其运行规则，明显偏实践"
+      }
+    },
+    {
+      "node_key": "N032",
+      "name": "人工智能",
+      "slug": "ai",
+      "parent": "N007",
+      "definition": "研究和应用人工智能模型、算法与系统。当前视频进一步落入四个已有内容支撑的下级节点。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": 0,
+        "y_min": -2,
+        "y_max": 2,
+        "reason": "当前 AI 子树的稳定父锚点"
+      }
+    },
+    {
+      "node_key": "N033",
+      "name": "人工智能原理",
+      "slug": "ai-principles",
+      "parent": "N032",
+      "definition": "AI 的基础原理与机制：学习范式、训练方法、模型架构思想、算法与理论基础。讲的是**为什么这样能 work**。训练范式本身的转变（例如从预训练主导转向后训练/强化学习主导）也归这里——它讨论的是「该怎么训」这件事本身。与「模型介绍与发展」的分界：讲通用原理与方法归这里，讲某个具体模型/家族的能力与版本演进归那里。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -2,
+        "x_max": 0,
+        "y_center": 1,
+        "y_min": 0,
+        "y_max": 2,
+        "reason": "模型机制、可解释性和算法原理"
+      }
+    },
+    {
+      "node_key": "N034",
+      "name": "模型介绍与发展",
+      "slug": "ai-models",
+      "parent": "N032",
+      "definition": "具体模型与模型家族本身：能力表现、版本演进、横向比较、技术路线之争——大语言模型、多模态模型、机器人基座模型等都在此。讲的是**有哪些模型、它们走到哪一步了**。与「AI行业发展」的分界：讨论对象是**模型与技术路线**（谁的能力更强、预训练是否到头、哪条路线走得通、中美技术差距）归这里；讨论对象是**公司与市场**（融资、竞争格局、商业化、政策）归那里。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": -1,
+        "x_min": -1,
+        "x_max": 0,
+        "y_center": 0,
+        "y_min": -1,
+        "y_max": 1,
+        "reason": "数学算法与当代技术系统相结合"
+      }
+    },
+    {
+      "node_key": "N035",
+      "name": "AI应用",
+      "slug": "ai-applications",
+      "parent": "N032",
+      "definition": "把 AI 用起来解决具体问题的形态与落地：智能体（Agent）、垂直场景应用（AI for Math、AI 编程、AI 医疗、AI 科研等）、工程化实践。讲的是**做出了什么、怎么落地的**。与「AI工具」的分界：用工具搭出东西、解决具体问题归这里；介绍和评测工具本身归那里。与「AI行业发展」的分界：讲某个应用怎么做出来、技术上怎么实现归这里；讲这门生意能不能挣钱、市场怎么争归那里。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 0,
+        "x_min": -1,
+        "x_max": 0,
+        "y_center": -1,
+        "y_min": -2,
+        "y_max": 0,
+        "reason": "在模型基础上组织工具、记忆和任务运行"
+      }
+    },
+    {
+      "node_key": "N036",
+      "name": "AI工具",
+      "slug": "ai-tools",
+      "parent": "N032",
+      "definition": "面向使用者的 AI 工具与产品本身：怎么用、参数与配置、效果对比、工具选型与评测。讲的是**工具这一层**。与「AI应用」的分界：介绍和评测工具本身归这里；用工具搭出东西、解决具体问题归那里。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 0,
+        "x_min": -1,
+        "x_max": 1,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": -1,
+        "reason": "以工具使用、编程和应用落地为主"
+      }
+    },
+    {
+      "node_key": "N037",
+      "name": "战争与军事史",
+      "slug": "war-military-history",
+      "parent": "N009",
+      "definition": "当前样本全部围绕战争、战役、军事制度或战争体系；第一版统一为战争与军事史，暂不建立没有现有内容支撑的中国史和世界史节点。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 0,
+        "y_min": -1,
+        "y_max": 1,
+        "reason": "重建战争过程并解释战略、制度和体系"
+      }
+    },
+    {
+      "node_key": "N046",
+      "name": "投资与理财方法",
+      "slug": "investment",
+      "parent": "N013",
+      "definition": "股票、基金、债券、加密货币、房产等投资方法论、资产配置与市场逻辑——怎么投、为什么的实操论证。荐股/带你买/值不值得买属消费决策=非知识，不进 与「经济学>宏观经济观察」的纵轴分界：讲「怎么投、市场怎么走」的实操视角归本簇；讲「经济怎么运行」的理论视角归宏观经济观察。货币/利率/房价重叠时看落点——落在投资决策与市场走势归本簇，落在经济运行与总量变化归宏观经济观察。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": -1,
+        "reason": "资产选择、估值、仓位和风险实践"
+      }
+    },
+    {
+      "node_key": "N047",
+      "name": "公司金融与资本运作",
+      "slug": "corporate-finance",
+      "parent": "N013",
+      "definition": "企业融资、IPO、并购、资本结构、资本运作——公司怎么筹钱、资本怎么流动的实操。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": -1,
+        "y_min": -2,
+        "y_max": 0,
+        "reason": "企业融资、资本结构和上市交易"
+      }
+    },
+    {
+      "node_key": "N048",
+      "name": "艺术",
+      "slug": "art",
+      "parent": "N015",
+      "definition": "艺术作品、形式、审美、创作方法和艺术传统。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 1,
+        "y_min": -1,
+        "y_max": 3,
+        "reason": "作品、审美、传统与创作的父锚点"
+      }
+    },
+    {
+      "node_key": "N049",
+      "name": "电影与影视",
+      "slug": "film",
+      "parent": "N048",
+      "definition": "电影的解读、影视分析、导演风格、电影史。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 1,
+        "x_min": 0,
+        "x_max": 2,
+        "y_center": 0,
+        "y_min": -1,
+        "y_max": 2,
+        "reason": "电影作品和理论兼具审美理论与创作实践"
+      }
+    },
+    {
+      "node_key": "N050",
+      "name": "文化史",
+      "slug": "cultural-history",
+      "parent": "N015",
+      "definition": "文化符号、审美、作品、习俗和意义系统的历史变化；不吞并哲学、政治或经济思想史。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 1,
+        "y_min": 0,
+        "y_max": 2,
+        "reason": "文化符号、习俗和意义系统的历史变化"
+      }
+    },
+    {
+      "node_key": "N051",
+      "name": "文化观念史",
+      "slug": "history-of-ideas",
+      "parent": "N050",
+      "definition": "文化观念的历史演变——某一观念、思潮怎么形成、怎么变迁。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": 1,
+        "y_min": 0,
+        "y_max": 2,
+        "reason": "观念和意义表达的历史演变"
+      }
+    },
+    {
+      "node_key": "N052",
+      "name": "组织与人才",
+      "slug": "organizational-management",
+      "parent": "N016",
+      "definition": "组织结构、团队管理、领导力、人才、企业文化——人怎么组织起来做事。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": 0,
+        "y_min": -1,
+        "y_max": 1,
+        "reason": "组织协作、人员和运行机制"
+      }
+    },
+    {
+      "node_key": "N053",
+      "name": "战略与商业模式",
+      "slug": "corporate-strategy",
+      "parent": "N016",
+      "definition": "企业定位、竞争、增长、转型、商业模式——公司往哪走、怎么赢 企业视角（单公司怎么定位、竞争、赢）归本簇；行业视角（整个赛道怎么演变）归经济学>产业与行业。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 2,
+        "x_max": 3,
+        "y_center": -1,
+        "y_min": -2,
+        "y_max": 0,
+        "reason": "企业方向、竞争和资源配置决策"
+      }
+    },
+    {
+      "node_key": "N054",
+      "name": "体育赛事与产业",
+      "slug": "sports-industry",
+      "parent": "N023",
+      "definition": "体育赛事、竞技、体育产业与商业运作——体育怎么比赛、怎么商业化。",
+      "content_status": "active",
+      "coordinate": {
+        "x_center": 2,
+        "x_min": 1,
+        "x_max": 3,
+        "y_center": -2,
+        "y_min": -3,
+        "y_max": -1,
+        "reason": "当前内容集中于赛事申办、运营和产业现实"
+      }
+    },
+    {
+      "node_key": "N101",
+      "name": "学习",
+      "slug": "mathematics-study",
+      "parent": "N001",
+      "definition": "教学、备考、课程讲解类数学内容——面向学习者，以弄懂方法/考点/解题为主，不是展示新成果。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N102",
+      "name": "技术突破",
+      "slug": "mathematics-breakthrough",
+      "parent": "N001",
+      "definition": "数学的新进展、新发现、前沿成果——证明突破、新定理、获奖成果、研究动态。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N103",
+      "name": "一般科普",
+      "slug": "mathematics-general",
+      "parent": "N001",
+      "definition": "面向大众的数学原理解释——不需要先修背景也能懂的有趣/基础概念科普。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N104",
+      "name": "学习",
+      "slug": "physics-study",
+      "parent": "N002",
+      "definition": "教学、备考、课程讲解类物理内容——面向学习者，以掌握知识/方法/考点为主。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N105",
+      "name": "技术突破",
+      "slug": "physics-breakthrough",
+      "parent": "N002",
+      "definition": "物理学的新进展、新发现、前沿成果——实验突破、新理论、工程里程碑（如核聚变点火）。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N106",
+      "name": "一般科普",
+      "slug": "physics-general",
+      "parent": "N002",
+      "definition": "面向大众的物理原理解释——相对论、量子、热学等基础概念的科普性解读。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N107",
+      "name": "学习",
+      "slug": "chemistry-study",
+      "parent": "N003",
+      "definition": "教学、备考、课程讲解类化学内容——面向学习者。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N108",
+      "name": "技术突破",
+      "slug": "chemistry-breakthrough",
+      "parent": "N003",
+      "definition": "化学/材料/能源领域的新进展、新发现、前沿成果。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N109",
+      "name": "一般科普",
+      "slug": "chemistry-general",
+      "parent": "N003",
+      "definition": "面向大众的化学原理解释——元素、反应、日常化学现象的科普。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N110",
+      "name": "学习",
+      "slug": "biology-study",
+      "parent": "N004",
+      "definition": "教学、备考、课程讲解类生物内容——面向学习者。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N111",
+      "name": "技术突破",
+      "slug": "biology-breakthrough",
+      "parent": "N004",
+      "definition": "生命科学的新进展、新发现、前沿成果——基因编辑、脑科学进展、新物种/机制发现。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N112",
+      "name": "一般科普",
+      "slug": "biology-general",
+      "parent": "N004",
+      "definition": "面向大众的生物学原理解释——演化、细胞、生态、生理的科普性解读。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N113",
+      "name": "学习",
+      "slug": "earth-study",
+      "parent": "N005",
+      "definition": "教学、备考、课程讲解类地球科学内容——面向学习者。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N114",
+      "name": "技术突破",
+      "slug": "earth-breakthrough",
+      "parent": "N005",
+      "definition": "地球科学/地质/气象/海洋的新进展、新发现、前沿成果。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N115",
+      "name": "一般科普",
+      "slug": "earth-general",
+      "parent": "N005",
+      "definition": "面向大众的地球科学原理解释——板块、气候、地质现象的科普。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N116",
+      "name": "当下国际政治",
+      "slug": "politics-current-international",
+      "parent": "N011",
+      "definition": "正在发生的国际事件与局势——当前热点、双边多边关系、国际博弈的即时分析。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N117",
+      "name": "国内政治分析",
+      "slug": "politics-domestic",
+      "parent": "N011",
+      "definition": "国内政策与治理议题——政策解读、治理逻辑、国内政治结构分析 国内具体政治动作（人事、决策、斗争、改革）的分析解读也归本簇。与「社会学>社会变革与政策」的分界：政策对社会结构的影响归后者，政策本身的治理与政治动作归本簇。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N119",
+      "name": "宏观经济观察",
+      "slug": "economics-macro",
+      "parent": "N012",
+      "definition": "定期数据解读、总量指标、货币与楼市——PMI、CPI、货币、利率、房价等宏观高频观察 与「金融学>投资与理财方法」的纵轴分界：讲「经济怎么运行」的理论视角归本簇；讲「怎么投、市场怎么走」的实操视角归金融学>投资与理财方法。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N120",
+      "name": "产业与行业",
+      "slug": "economics-industry",
+      "parent": "N012",
+      "definition": "具体行业的兴衰与竞争格局——某行业/某公司所在赛道的结构分析（不限于股票投资视角） 行业视角（整个赛道怎么演变）归本簇；企业视角（单公司怎么定位、竞争）归管理学>战略与商业模式。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N121",
+      "name": "民生与分配",
+      "slug": "economics-livelihood",
+      "parent": "N012",
+      "definition": "就业、收入、消费、人口——落到普通人身上的经济议题。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N122",
+      "name": "经济思想与制度",
+      "slug": "economics-thought",
+      "parent": "N012",
+      "definition": "理论、主义、长周期判断——经济学思想流派、制度比较、历史经济格局。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N123",
+      "name": "社会思想与理论",
+      "slug": "sociology-thought",
+      "parent": "N010",
+      "definition": "女性主义、批判理论、社会学概念与流派——以理论概念本身为主线。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N124",
+      "name": "社会变革与政策",
+      "slug": "sociology-change",
+      "parent": "N010",
+      "definition": "制度与政策变动对社会结构的影响——政策、制度如何改变社会运行 政策对社会结构的影响（社会视角）归本簇；政策本身的治理逻辑与国内具体政治动作（人事/决策/斗争/改革）的分析解读归政治学>国内政治分析。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N125",
+      "name": "个体与群体处境",
+      "slug": "sociology-conditions",
+      "parent": "N010",
+      "definition": "职业、家庭、代际、社会流动、亚文化、心态——落到具体人群的处境与感受。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N126",
+      "name": "文化观察",
+      "slug": "sociology-culture",
+      "parent": "N010",
+      "definition": "某种文化的切片，或不同文化的比较（不限于跨文化——讲单一文化内部同样属此簇） 从社会学角度观察文化现象/群体/亚文化归本簇；文化作品/审美/媒介本体（艺术、文学、媒体、文化史）归「文化」一级。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N127",
+      "name": "全球性",
+      "slug": "global-affairs",
+      "parent": "N116",
+      "definition": "不落在单一地区的国际议题。**判据一：议题主体本身就是跨洲的大国关系——中美博弈、中欧关系、跨太平洋与跨大西洋事务——归这里。注意是看『议题主体』，不是看『有没有跨洲国家出现』：美伊谈判里美国是参与方，议题主体仍是中东局势，那归「中东」而不是这里。**判据二：全球治理、多边体系与国际组织（联合国、G7/G20、WTO 等）、跨区域的贸易与安全秩序。判据三：讨论国际政治一般规律与方法论的内容。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N128",
+      "name": "亚洲",
+      "slug": "asia-affairs",
+      "parent": "N116",
+      "definition": "东亚、东南亚、南亚**区域内部**的事务：台海、中日韩关系、东盟、印度等。**分界看「议题主体」，不看「谁出现了」**：若这条视频的议题主体就是跨洲的大国关系本身（中美、中欧等），归「全球性」；若议题主体是本地区的事务与秩序、跨洲国家只是参与方（如美伊谈判、美以伊冲突，主体仍是中东局势），留在本节点。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N129",
+      "name": "北美",
+      "slug": "north-america-affairs",
+      "parent": "N116",
+      "definition": "美国（及加拿大）**自身**的内政、政治生态与对外政策取向。**分界看「议题主体」，不看「谁出现了」**：若这条视频的议题主体就是跨洲的大国关系本身（中美、中欧等），归「全球性」；若议题主体是本地区的事务与秩序、跨洲国家只是参与方（如美伊谈判、美以伊冲突，主体仍是中东局势），留在本节点。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N130",
+      "name": "中东",
+      "slug": "middle-east-affairs",
+      "parent": "N116",
+      "definition": "以色列、伊朗、海湾国家、叙利亚、巴勒斯坦等中东**地区内部**的冲突、外交与地区秩序。**分界看「议题主体」，不看「谁出现了」**：若这条视频的议题主体就是跨洲的大国关系本身（中美、中欧等），归「全球性」；若议题主体是本地区的事务与秩序、跨洲国家只是参与方（如美伊谈判、美以伊冲突，主体仍是中东局势），留在本节点。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N131",
+      "name": "欧亚与北约",
+      "slug": "eurasia-nato-affairs",
+      "parent": "N116",
+      "definition": "俄乌战争、北约与欧洲安全架构、俄罗斯与欧洲国家关系，以及巴尔干等欧洲**区域内**事务。**分界看「议题主体」，不看「谁出现了」**：若这条视频的议题主体就是跨洲的大国关系本身（中美、中欧等），归「全球性」；若议题主体是本地区的事务与秩序、跨洲国家只是参与方（如美伊谈判、美以伊冲突，主体仍是中东局势），留在本节点。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N132",
+      "name": "南方国家",
+      "slug": "global-south-affairs",
+      "parent": "N116",
+      "definition": "拉美、非洲及全球南方国家**自身**的政治与对外关系，南南合作、发展中国家在国际体系中的位置。**分界看「议题主体」，不看「谁出现了」**：若这条视频的议题主体就是跨洲的大国关系本身（中美、中欧等），归「全球性」；若议题主体是本地区的事务与秩序、跨洲国家只是参与方（如美伊谈判、美以伊冲突，主体仍是中东局势），留在本节点。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N133",
+      "name": "外交与政治史",
+      "slug": "diplomatic-political-history",
+      "parent": "N009",
+      "definition": "历史上的外交谈判、条约体系、政治决策与国际秩序演变——如巴黎和会、慕尼黑会议这类以政治外交博弈为主线的历史内容。与「战争与军事史」的分界：主线是战役与军事进程的归后者，主线是谈判、决策与秩序安排的归本节点 与「政治学>历史政治分析」的分界：以国际/外交史为主线（条约、谈判、国际秩序演变）的归本节点；以政治权力/政权/运动兴衰为主线（不限国内，如冷战、某国革命）的归政治学>历史政治分析。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N134",
+      "name": "AI行业发展",
+      "slug": "ai-industry",
+      "parent": "N032",
+      "definition": "AI 作为一个**产业**本身怎么走：公司与产品的竞争格局、融资与资本动向、商业化与盈利路径、人才流动、政策与监管、算力与产业链供给。讲的是**这门生意和这个产业**，不是技术本身。\n与同级技术簇的分界（重要）：只要视频主体讨论的是模型能力、技术路线、训练方法，或某个应用在技术上怎么实现，**即使出自一线从业者之口、即使夹带大量行业判断与个人经历，也不归本簇**——分别归「人工智能原理」「模型介绍与发展」「AI应用」。**只有当视频主体就是在讲产业与市场本身时，才归本簇。**\n注意：访谈、科普、论证属于骨架维度，不影响是否归入本簇。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N135",
+      "name": "历史政治分析",
+      "slug": "political-history",
+      "parent": "N011",
+      "definition": "已经过去的政治事件与脉络：某段政治史的来龙去脉、某个政权/运动/条约的兴衰、历史人物的政治作为与影响。讲的是**已经收束的政治过程**，重点在还原与解释，不是对当下局势的判断。\n刻意不再分国内外——历史政治分析常常跨地域（讲冷战、讲殖民史、讲某国革命对他国的影响）。\n与「当下国际政治」的分界：正在发生、结局未定、作者在做形势判断的归那里；已经发生完、作者在做因果还原的归这里。时间近不等于当下——只要作者是在复盘一件已经结束的事，就归本簇 与「历史学>外交与政治史」的分界：以政治权力/政权/运动兴衰为主线（不限国内）的归本簇；以国际/外交史为主线（条约、谈判、国际秩序演变）的归历史学>外交与政治史。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N136",
+      "name": "政治思想与制度",
+      "slug": "political-thought",
+      "parent": "N011",
+      "definition": "政治思想、主义与制度设计本身：意识形态的内容与源流、政治哲学与理论流派、国家与政体的制度原理、话语与叙事的建构和批判。讲的是**观念与制度本身**，不是某一件正在发生或已经发生的政治事件。\n与另外三簇的分界：「当下国际政治」讲正在发生、结局未定的局势；「国内政治分析」讲具体政策与治理；「历史政治分析」讲已经收束的事件与脉络；**本簇讲的是贯穿这些事件背后的观念与制度框架**。\n典型内容：某种意识形态的形成与演变、民族主义/自由主义/威权主义等主义的辨析、政体比较与制度设计原理、某套政治话术如何建构又如何被拆解。\n注意：借一个具体事件讲通则时看落点——落在「这件事怎么发展」归前三簇，落在「这套观念/制度是怎么回事」归本簇。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N137",
+      "name": "工程原理与基础",
+      "slug": "engineering-fundamentals",
+      "parent": "N006",
+      "definition": "面向学习者的工程基础理论、原理与课程讲解（力学/材料/电/热/控制等）。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N138",
+      "name": "一般科普",
+      "slug": "一般科普",
+      "parent": "N006",
+      "definition": "面向大众的工程原理与现象解释（桥梁/大坝/机械/能源等怎么工作）。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N139",
+      "name": "技术突破",
+      "slug": "engineering-breakthroughs",
+      "parent": "N006",
+      "definition": "工程领域的新进展、新发现、前沿成果（如可控核聚变、新型材料、突破性工程方案）。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N140",
+      "name": "工程应用实践",
+      "slug": "engineering-practice",
+      "parent": "N006",
+      "definition": "具体工程系统的设计、建造、运行、优化与工程落地案例。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N141",
+      "name": "金融学习",
+      "slug": "finance-learning",
+      "parent": "N013",
+      "definition": "面向学习者的金融教程与入门——投资、理财、金融体系的基础知识、操作入门、概念教学。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N142",
+      "name": "运营与供应链",
+      "slug": "operations-supply-chain",
+      "parent": "N016",
+      "definition": "生产、供应链、流程、质量、精益——业务怎么落地运转。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N143",
+      "name": "创业与创新",
+      "slug": "entrepreneurship-innovation",
+      "parent": "N016",
+      "definition": "从 0 到 1 的创业、增长机制、创新方法论——新事情怎么被创造出来。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N144",
+      "name": "文学",
+      "slug": "literature",
+      "parent": "N015",
+      "definition": "文学作品的解读、鉴赏、文学史与写作——文字作品讲什么、怎么写。",
+      "content_status": "active"
+    },
+    {
+      "node_key": "N145",
+      "name": "媒体与传播",
+      "slug": "media-communication",
+      "parent": "N015",
+      "definition": "媒体运作、传播现象、新闻、舆论、媒介——信息怎么传播、媒体怎么运作。",
+      "content_status": "active"
+    }
+  ]
+}

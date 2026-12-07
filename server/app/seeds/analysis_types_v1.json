@@ -1,0 +1,16 @@
+{
+  "version": "analysis-types-v1",
+  "source": "09-分析类型与组件协议v1.md",
+  "types": [
+    {"type_id": "science_explanation", "name_zh": "科普讲解", "scope": "general", "limited_domain": null, "status": "active", "definition": "解释概念、自然现象、技术机制或稳定规律。回答“它是什么、为什么”。Prompt 骨架重点：核心问题、关键概念、机制、证据、边界、结论。"},
+    {"type_id": "operations_documentary", "name_zh": "运作纪实", "scope": "general", "limited_domain": null, "status": "active", "definition": "跟随真实系统、设施或流程观察其如何运行。Prompt 骨架重点：场景、系统组成、端到端流程、角色、规则、瓶颈、洞见。"},
+    {"type_id": "in_depth_interview", "name_zh": "深度访谈", "scope": "general", "limited_domain": null, "status": "active", "definition": "通过问答展开受访者经验、判断和方法；受访者观点和问答关系构成主线时选用。Prompt 骨架重点：人物背景、主题线索、核心观点、依据、张力、启示。"},
+    {"type_id": "argumentation", "name_zh": "观点论证", "scope": "general", "limited_domain": null, "status": "active", "definition": "围绕一个或多个主张组织理由和证据。回答“作者主张什么、为什么相信它”。Prompt 骨架重点：核心主张、论据、证据、前提、反方、影响。"},
+    {"type_id": "event_analysis", "name_zh": "事件分析", "scope": "general", "limited_domain": null, "status": "active", "definition": "解释一个正在发生或近期发生的事件。回答“这件事怎样发生、将产生什么影响”。Prompt 骨架重点：已知事实、时间线、参与方、原因、机制、影响、不确定性。"},
+    {"type_id": "data_interpretation", "name_zh": "数据解读", "scope": "general", "limited_domain": null, "status": "active", "definition": "数据、指标和变化趋势是主要论证材料；数据只是辅助证据时不选。Prompt 骨架重点：指标口径、趋势、比较、异常、原因、局限、结论。"},
+    {"type_id": "intellectual_synthesis", "name_zh": "思想梳理", "scope": "general", "limited_domain": null, "status": "active", "definition": "梳理概念、理论、流派和思想演进。Prompt 骨架重点：背景、核心概念、阶段/流派、转折、关系、影响。"},
+    {"type_id": "practical_demo", "name_zh": "实操演示", "scope": "general", "limited_domain": null, "status": "active", "definition": "教用户完成明确操作或构建结果。Prompt 骨架重点：目标、前置条件、步骤、参数、结果、错误、替代方案。"},
+    {"type_id": "battle_narrative", "name_zh": "战役叙事", "scope": "domain_limited", "limited_domain": "历史学", "status": "active", "definition": "历史战争内容的阶段、空间、兵力与决策。领域限定类型，限历史学。Prompt 骨架重点：背景、双方条件、阶段、关键决策、后勤、转折、结果、影响。"},
+    {"type_id": "portfolio_review", "name_zh": "持仓复盘", "scope": "domain_limited", "limited_domain": "金融学", "status": "active", "definition": "对真实投资组合和交易过程进行复盘。领域限定类型，限金融学。Prompt 骨架重点：市场背景、仓位、交易、估值指标、理由、风险、得失。"}
+  ]
+}

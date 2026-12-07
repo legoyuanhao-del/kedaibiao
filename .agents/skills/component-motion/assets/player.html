@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J28 网站宿主预览入口</title>
+<style>body{font:16px/1.7 system-ui;margin:2rem;max-width:46rem}a{display:inline-block;padding:.6rem 1rem}</style>
+<h1>在统一网站宿主查看动画</h1>
+<p>制作方只填画面和结构化内容。目录、文字和按钮使用网站现有组件；本页不提供独立播放器。</p>
+<p id="notice">请由交付负责人提供当前同源作品页面，在网址参数 host 中传入 /video/ 开头的相对地址。</p>
+<a id="host" hidden>打开当前网站宿主</a>
+<script>
+'use strict';
+const target = new URLSearchParams(location.search).get('host');
+if(target && /^\/video\/[A-Za-z0-9_-]+(?:\?[^#]*)?$/.test(target)) {
+  const url = new URL(target, location.href);
+  if(url.origin === location.origin && /^https?:$/.test(url.protocol)) {
+    const link = document.getElementById('host'); link.href = url.href; link.hidden = false;
+    document.getElementById('notice').textContent = '使用本次交付负责人给出的同源网站页面验收。';
+  }
+}
+</script></html>

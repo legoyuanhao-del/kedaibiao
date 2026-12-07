@@ -1,0 +1,494 @@
+{
+  "version": "taxonomy-v1",
+  "source": "knowledge-domain-taxonomy-v9 + 06/07 冻结文档",
+  "note": "阶段1冻结学科树：23 第一层骨架 + 28 终点路径 + 3 中间祖先",
+  "warnings": [],
+  "nodes": [
+    {
+      "node_key": "N001",
+      "name": "数学",
+      "slug": "mathematics",
+      "parent": null,
+      "definition": "研究形式结构、数量、空间、变化、概率和逻辑关系。只有视频核心在解释数学对象或推导时才选；把数学当作AI或工程的底层工具，不自动归数学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": -3, "x_min": -3, "x_max": -3, "y_center": 3, "y_min": 2, "y_max": 3, "reason": "形式规律最不依赖社会制度，整体高度理论化"}
+    },
+    {
+      "node_key": "N002",
+      "name": "物理学",
+      "slug": "physics",
+      "parent": null,
+      "definition": "研究物质、能量、运动、力和自然基本规律。",
+      "content_status": "active",
+      "coordinate": {"x_center": -3, "x_min": -3, "x_max": -2, "y_center": 1, "y_min": -1, "y_max": 3, "reason": "研究客体自然规律，同时包含实验与应用"}
+    },
+    {
+      "node_key": "N003",
+      "name": "化学",
+      "slug": "chemistry",
+      "parent": null,
+      "definition": "研究物质组成、结构、性质及化学变化。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": -3, "x_min": -3, "x_max": -2, "y_center": 1, "y_min": -1, "y_max": 3, "reason": "研究物质组成与变化，主体不依赖社会结构"}
+    },
+    {
+      "node_key": "N004",
+      "name": "生物学",
+      "slug": "biology",
+      "parent": null,
+      "definition": "研究生命体、生命机制、演化及生态关系。医学诊疗和健康干预若成为主体，应优先考虑医学。",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -3, "x_max": -1, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "生命规律偏自然，同时覆盖观察、实验与应用"}
+    },
+    {
+      "node_key": "N005",
+      "name": "地球科学",
+      "slug": "earth-science",
+      "parent": null,
+      "definition": "研究地球结构、地质过程、气候海洋及地球演化。",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -3, "x_max": -1, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "地球客体过程偏自然，理论与实证并存"}
+    },
+    {
+      "node_key": "N006",
+      "name": "工程学",
+      "slug": "engineering",
+      "parent": null,
+      "definition": "研究如何把自然规律转化为可设计、建造、运行和优化的系统。不要与泛称科技合并。",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -2, "x_max": -1, "y_center": -2, "y_min": -3, "y_max": 0, "reason": "以自然规律设计和运行人造系统，明显偏实践"}
+    },
+    {
+      "node_key": "N007",
+      "name": "计算机科学",
+      "slug": "computer-science",
+      "parent": null,
+      "definition": "研究计算、算法、软件、信息系统和人工智能。标题出现数学不代表归数学；主体解释AI机制、模型结构或软件系统时优先归计算机科学。",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "底层依赖数学与算法，系统和应用受技术情境影响"}
+    },
+    {
+      "node_key": "N008",
+      "name": "哲学",
+      "slug": "philosophy",
+      "parent": null,
+      "definition": "研究概念、价值、认识、存在和论证体系。哲学思想的发展归哲学史，不建立统一思想史节点。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 0, "x_min": -1, "x_max": 2, "y_center": 3, "y_min": 2, "y_max": 3, "reason": "概念与规范高度理论化，部分命题跨时代，部分依赖社会思想"}
+    },
+    {
+      "node_key": "N009",
+      "name": "历史学",
+      "slug": "history",
+      "parent": null,
+      "definition": "以证据重建和解释具体人物、事件、制度、战争、运动及时代过程。观念或理论本身的发展应优先进入对应思想领域。",
+      "content_status": "active",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "研究具体时代与事件，依赖情境但以解释为主"}
+    },
+    {
+      "node_key": "N010",
+      "name": "社会学",
+      "slug": "sociology",
+      "parent": null,
+      "definition": "研究群体、制度、阶层、组织、身份、社会习俗、生活方式和社会关系。文化社会学承接当代文化实践、社会习俗与身份认同；作品和审美表达仍归文化。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": -1, "y_max": 2, "reason": "研究社会结构与群体关系，明显依赖社会情境"}
+    },
+    {
+      "node_key": "N011",
+      "name": "政治学",
+      "slug": "political-science",
+      "parent": null,
+      "definition": "研究权力、国家、政治制度、政治行为、国际关系和意识形态。",
+      "content_status": "active",
+      "coordinate": {"x_center": 3, "x_min": 2, "x_max": 3, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "权力、国家和制度高度依赖人类社会结构"}
+    },
+    {
+      "node_key": "N012",
+      "name": "经济学",
+      "slug": "economics",
+      "parent": null,
+      "definition": "研究国家与社会的资源配置、生产消费、宏观运行、产业和经济制度。宏观经济学包含国家整体经济发展的过程，不因对象是发展中国家而另设产品节点。与金融学横轴相近，但整体更偏理论解释。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": -1, "y_max": 3, "reason": "社会制度依赖明显，整体偏理论解释但包含政策应用"}
+    },
+    {
+      "node_key": "N013",
+      "name": "金融学",
+      "slug": "finance",
+      "parent": null,
+      "definition": "研究资产定价、投资、资本市场、公司融资和风险配置，整体比经济学更偏实践应用。金融视频使用经济学原理不构成双重分类。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": -1, "y_min": -3, "y_max": 1, "reason": "与经济学横轴相近，更偏资产、市场和资金配置实践"}
+    },
+    {
+      "node_key": "N014",
+      "name": "语言",
+      "slug": "language",
+      "parent": null,
+      "definition": "研究和教授语言技能、语音语法、文字、语义、翻译与语言演化。小说、诗歌等文学作品仍归文化下的文学；怎样设计语言课程才归教育与学习。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 1, "y_min": -1, "y_max": 2, "reason": "语言结构具有稳定规律，也由社会文化长期塑造"}
+    },
+    {
+      "node_key": "N015",
+      "name": "文化",
+      "slug": "culture",
+      "parent": null,
+      "definition": "人类创造、表达、保存和传播意义的主知识领域。视频不能只停在文化，必须继续选第二层。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": -2, "y_max": 3, "reason": "意义、作品与审美高度依赖文化情境，理论实践跨度大"}
+    },
+    {
+      "node_key": "N016",
+      "name": "管理学",
+      "slug": "management",
+      "parent": null,
+      "definition": "研究组织、企业、战略、运营、领导、创新和管理决策。只有主体在解释组织或经营机制时才选。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": -1, "y_min": -3, "y_max": 1, "reason": "研究组织内部决策与运行，社会情境和实践性都强"}
+    },
+    {
+      "node_key": "N017",
+      "name": "心理学",
+      "slug": "psychology",
+      "parent": null,
+      "definition": "研究认知、情绪、行为、人格和心理机制。个人感受或鸡汤不自动成为心理学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 1, "y_min": -1, "y_max": 2, "reason": "心智机制具有跨群体规律，也受文化和社会关系影响"}
+    },
+    {
+      "node_key": "N018",
+      "name": "法学",
+      "slug": "law",
+      "parent": null,
+      "definition": "研究法律规范、权利义务、司法制度和法律解释。只提到政策法规不自动归法学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 3, "x_min": 2, "x_max": 3, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "法律由制度建立，同时横跨法理与司法实践"}
+    },
+    {
+      "node_key": "N019",
+      "name": "医学",
+      "slug": "medicine",
+      "parent": null,
+      "definition": "研究疾病、诊断、治疗、预防和健康干预。解释一般生命机制时优先考虑生物学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": -1, "y_min": -3, "y_max": 1, "reason": "以生命规律为基础，目标是诊断、治疗和健康干预"}
+    },
+    {
+      "node_key": "N020",
+      "name": "教育与学习",
+      "slug": "education",
+      "parent": null,
+      "definition": "研究学习方法、教学、课程设计、教育制度和人的培养。具体学科课程仍归对应内容领域，不能因课程形式自动归入教育与学习。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "人的培养依赖社会制度，同时包含学习理论与教学实践"}
+    },
+    {
+      "node_key": "N021",
+      "name": "农学",
+      "slug": "agriculture",
+      "parent": null,
+      "definition": "研究种植、养殖、农业生产系统、农业技术和农业生态。只有持续解释农业生产或技术知识时才选；食材品尝、价格比较和消费评价不属于农学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": -2, "y_min": -3, "y_max": 0, "reason": "以生物和环境规律为基础，目标是农业生产实践"}
+    },
+    {
+      "node_key": "N022",
+      "name": "地理学",
+      "slug": "geography",
+      "parent": null,
+      "definition": "研究空间分布、区域、人地关系和地理过程。纯旅游记录不自动归地理学。",
+      "content_status": "inactive",
+      "coordinate": {"x_center": 0, "x_min": -2, "x_max": 2, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "自然地理与人文地理横跨两端，理论和应用都存在"}
+    },
+    {
+      "node_key": "N023",
+      "name": "运动与健康",
+      "slug": "sports-health",
+      "parent": null,
+      "definition": "结合B站内容生态形成的主知识领域，覆盖运动技巧、锻炼健身、运动人体与健康，以及体育赛事和产业。疾病诊疗仍归医学；体育只是经济或政治案例时归对应领域。",
+      "content_status": "active",
+      "coordinate": {"x_center": 0, "x_min": -1, "x_max": 2, "y_center": -1, "y_min": -3, "y_max": 0, "reason": "横跨身体规律与体育社会活动，整体偏实践"}
+    },
+    {
+      "node_key": "N024",
+      "name": "热学与物态",
+      "slug": "heat-and-matter",
+      "parent": "N002",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -3, "x_min": -3, "x_max": -2, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "解释物态和热现象的自然机制"}
+    },
+    {
+      "node_key": "N025",
+      "name": "演化生物学",
+      "slug": "evolutionary-biology",
+      "parent": "N004",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -3, "x_max": -1, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "偏自然规律和长期机制解释"}
+    },
+    {
+      "node_key": "N026",
+      "name": "植物学",
+      "slug": "botany",
+      "parent": "N004",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -3, "x_max": -1, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "观察与机制解释相对均衡"}
+    },
+    {
+      "node_key": "N027",
+      "name": "免疫学",
+      "slug": "immunology",
+      "parent": "N004",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -2, "x_min": -2, "x_max": -1, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "当前样本解释免疫机制，不是临床治疗"}
+    },
+    {
+      "node_key": "N028",
+      "name": "人体生物学",
+      "slug": "human-biology",
+      "parent": "N004",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "以人体自然结构为对象，同时接近健康应用"}
+    },
+    {
+      "node_key": "N029",
+      "name": "生态学",
+      "slug": "ecology",
+      "parent": "N004",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "生态规律偏自然，也涉及环境关系"}
+    },
+    {
+      "node_key": "N030",
+      "name": "板块构造与地球演化",
+      "slug": "plate-tectonics",
+      "parent": "N005",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -3, "x_min": -3, "x_max": -2, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "研究不依赖社会制度的地球客体过程"}
+    },
+    {
+      "node_key": "N031",
+      "name": "港口与物流系统",
+      "slug": "port-logistics",
+      "parent": "N006",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": -2, "y_min": -3, "y_max": -1, "reason": "人造基础设施及其运行规则，明显偏实践"}
+    },
+    {
+      "node_key": "N032",
+      "name": "人工智能",
+      "slug": "ai",
+      "parent": "N007",
+      "definition": "研究和应用人工智能模型、算法与系统。当前视频进一步落入四个已有内容支撑的下级节点。",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": 0, "y_min": -2, "y_max": 2, "reason": "当前 AI 子树的稳定父锚点"}
+    },
+    {
+      "node_key": "N033",
+      "name": "人工智能原理",
+      "slug": "ai-principles",
+      "parent": "N032",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -2, "x_max": 0, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "模型机制、可解释性和算法原理"}
+    },
+    {
+      "node_key": "N034",
+      "name": "大语言模型",
+      "slug": "llm",
+      "parent": "N032",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": -1, "x_min": -1, "x_max": 0, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "数学算法与当代技术系统相结合"}
+    },
+    {
+      "node_key": "N035",
+      "name": "AI Agent",
+      "slug": "ai-agent",
+      "parent": "N032",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 0, "x_min": -1, "x_max": 0, "y_center": -1, "y_min": -2, "y_max": 0, "reason": "在模型基础上组织工具、记忆和任务运行"}
+    },
+    {
+      "node_key": "N036",
+      "name": "AI工具与开发",
+      "slug": "ai-tools-dev",
+      "parent": "N032",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 0, "x_min": -1, "x_max": 1, "y_center": -2, "y_min": -3, "y_max": -1, "reason": "以工具使用、编程和应用落地为主"}
+    },
+    {
+      "node_key": "N037",
+      "name": "战争与军事史",
+      "slug": "war-military-history",
+      "parent": "N009",
+      "definition": "当前样本全部围绕战争、战役、军事制度或战争体系；第一版统一为战争与军事史，暂不建立没有现有内容支撑的中国史和世界史节点。",
+      "content_status": "active",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "重建战争过程并解释战略、制度和体系"}
+    },
+    {
+      "node_key": "N038",
+      "name": "文化社会学",
+      "slug": "cultural-sociology",
+      "parent": "N010",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "研究身份、习俗和文化实践中的社会关系"}
+    },
+    {
+      "node_key": "N039",
+      "name": "组织与劳动",
+      "slug": "organization-labor",
+      "parent": "N010",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "社会组织与劳动关系兼具解释和现实问题"}
+    },
+    {
+      "node_key": "N040",
+      "name": "社会变迁",
+      "slug": "social-change",
+      "parent": "N010",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "解释制度、群体和观念的长期变化"}
+    },
+    {
+      "node_key": "N041",
+      "name": "国际关系与地缘政治",
+      "slug": "international-relations",
+      "parent": "N011",
+      "definition": "国际关系和地缘政治在现有分析中反复重叠，第一版合并为一个节点；覆盖中美、中东、国际会议、国家博弈和当代冲突等内容。",
+      "content_status": "active",
+      "coordinate": {"x_center": 3, "x_min": 2, "x_max": 3, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "当代国家博弈、外交和地缘安全"}
+    },
+    {
+      "node_key": "N042",
+      "name": "政治理论与意识形态",
+      "slug": "political-theory",
+      "parent": "N011",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 3, "x_min": 2, "x_max": 3, "y_center": 2, "y_min": 1, "y_max": 3, "reason": "权力、主权和意识形态的理论论证"}
+    },
+    {
+      "node_key": "N043",
+      "name": "宏观经济学",
+      "slug": "macroeconomics",
+      "parent": "N012",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "解释总量、增长、就业、通胀和国家经济过程"}
+    },
+    {
+      "node_key": "N044",
+      "name": "产业经济学",
+      "slug": "industrial-economics",
+      "parent": "N012",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "解释具体产业结构、竞争和上下游关系"}
+    },
+    {
+      "node_key": "N045",
+      "name": "政治经济学",
+      "slug": "political-economy",
+      "parent": "N012",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 3, "x_min": 2, "x_max": 3, "y_center": 2, "y_min": 1, "y_max": 3, "reason": "解释权力、制度和利益如何塑造经济关系"}
+    },
+    {
+      "node_key": "N046",
+      "name": "投资学",
+      "slug": "investment",
+      "parent": "N013",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": -2, "y_min": -3, "y_max": -1, "reason": "资产选择、估值、仓位和风险实践"}
+    },
+    {
+      "node_key": "N047",
+      "name": "公司金融",
+      "slug": "corporate-finance",
+      "parent": "N013",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": -1, "y_min": -2, "y_max": 0, "reason": "企业融资、资本结构和上市交易"}
+    },
+    {
+      "node_key": "N048",
+      "name": "艺术",
+      "slug": "art",
+      "parent": "N015",
+      "definition": "艺术作品、形式、审美、创作方法和艺术传统。",
+      "content_status": "active",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 1, "y_min": -1, "y_max": 3, "reason": "作品、审美、传统与创作的父锚点"}
+    },
+    {
+      "node_key": "N049",
+      "name": "电影与影视",
+      "slug": "film",
+      "parent": "N048",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 1, "x_min": 0, "x_max": 2, "y_center": 0, "y_min": -1, "y_max": 2, "reason": "电影作品和理论兼具审美理论与创作实践"}
+    },
+    {
+      "node_key": "N050",
+      "name": "文化史",
+      "slug": "cultural-history",
+      "parent": "N015",
+      "definition": "文化符号、审美、作品、习俗和意义系统的历史变化；不吞并哲学、政治或经济思想史。",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "文化符号、习俗和意义系统的历史变化"}
+    },
+    {
+      "node_key": "N051",
+      "name": "文化观念史",
+      "slug": "history-of-ideas",
+      "parent": "N050",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": 1, "y_min": 0, "y_max": 2, "reason": "观念和意义表达的历史演变"}
+    },
+    {
+      "node_key": "N052",
+      "name": "组织管理",
+      "slug": "organizational-management",
+      "parent": "N016",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": 0, "y_min": -1, "y_max": 1, "reason": "组织协作、人员和运行机制"}
+    },
+    {
+      "node_key": "N053",
+      "name": "企业战略",
+      "slug": "corporate-strategy",
+      "parent": "N016",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 2, "x_max": 3, "y_center": -1, "y_min": -2, "y_max": 0, "reason": "企业方向、竞争和资源配置决策"}
+    },
+    {
+      "node_key": "N054",
+      "name": "体育赛事与产业",
+      "slug": "sports-industry",
+      "parent": "N023",
+      "definition": "",
+      "content_status": "active",
+      "coordinate": {"x_center": 2, "x_min": 1, "x_max": 3, "y_center": -2, "y_min": -3, "y_max": -1, "reason": "当前内容集中于赛事申办、运营和产业现实"}
+    }
+  ]
+}

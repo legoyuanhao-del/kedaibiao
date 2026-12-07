@@ -1,0 +1,96 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>重点逻辑动画</title>
+<style nonce="__SCRIPT_NONCE__">html,body{margin:0;width:100%;height:100%;background:transparent}iframe{width:100%;height:100%;border:0;display:block}#notice{font:14px sans-serif;padding:16px}</style>
+<div id="notice">正在加载重点逻辑动画…</div>
+<script nonce="__SCRIPT_NONCE__">
+'use strict';
+const expectedParentOrigin=__ORIGIN_JSON__;
+const hostParams=new URLSearchParams(location.hash.slice(1));
+const hostNonce=hostParams.get('cmNonce'),hostLayout=hostParams.get('cmLayout');
+const viewMode=hostParams.get('cmMode')||new URLSearchParams(location.search).get('mode');
+if(!/^[0-9a-f]{32}$/.test(hostNonce||'')||hostParams.getAll('cmLayout').length>1||(hostLayout!==null&&!['portrait','landscape'].includes(hostLayout))){document.getElementById('notice').textContent='请从文章动画入口打开。'}else{
+const innerNonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+const inner=document.createElement('iframe');inner.setAttribute('sandbox','allow-scripts');inner.title='隔离动画内容';
+const entry=new URL(__ENTRY_JSON__);
+if(hostLayout!==null)entry.searchParams.set('layout',hostLayout);
+if(viewMode==='plugin')entry.searchParams.set('mode','plugin');
+const canJump=hostParams.get('cmJump')==='1'&&viewMode!=='plugin'&&parent!==window;
+inner.src=entry.href+'#cmNonce='+innerNonce+(canJump?'&cmJump=1':'');
+let duration=0,steps=0,canTheme=false,canAccent=false,windowAt=performance.now(),fromHost=0,fromInner=0,currentStep=0,currentStart=0,currentEnd=0,diagnosticAt=performance.now(),diagnosticRate=0,diagnosticTotal=0;
+const finite=n=>typeof n==='number'&&Number.isFinite(n);
+function valid(data,fromChild){
+ if(!data||typeof data!=='object'||Array.isArray(data)||typeof data.cm!=='string'||typeof data.nonce!=='string')return false;
+ try{if(JSON.stringify(data).length>1024)return false;}catch(_){return false;}
+ let extra;
+ if(fromChild){
+  extra={jumpSection:['section'],ready:['duration'],info:['duration'],time:['t','playing'],seeked:['t'],playing:['a','b'],stopped:[],failure:[],stepState:['version','step','start','boundaryEnd','motionEnd','timeSource','held','holdReason'],runtimeProfile:['version','commandEpoch','seekId','profile','sourceSha256','startedAt','settleMs','paintMs','mediaFree'],diagnostic:['version','seq','commandEpoch','seekId','phase','at','elapsed','step','t','outcome'],inspect:['available','enabled'],metadata:['version','duration','width','height','steps','step','stepStart','stepEnd','canTheme','canAccent','theme','accent']}[data.cm];
+ }else extra={info:[],time:[],stop:[],finishStep:[],suspend:[],seek:['t'],playRange:['a','b'],step:['index'],theme:['theme'],accent:['accent'],inspectRotate:['dx','dy'],inspectZoom:['factor'],inspectReset:[],viewport:['width','height']}[data.cm];
+ if(!fromChild&&data.cm==='viewport'&&Object.hasOwn(data,'controlInsetBottom'))extra=['width','height','controlInsetBottom'];
+ if(!Array.isArray(extra)||Object.keys(data).length!==2+extra.length||Object.keys(data).some(k=>!['cm','nonce',...extra].includes(k)))return false;
+ if(data.cm==='jumpSection')return fromChild&&canJump&&typeof data.section==='string'&&data.section.length>0&&data.section.length<=60&&data.section===data.section.trim()&&!/[\x00-\x1f\x7f]/.test(data.section);
+ if(data.cm==='stepState'){
+  const known=['authored','timeline'].includes(data.timeSource);
+  return fromChild&&data.version===1&&Number.isInteger(data.step)&&data.step>=0&&data.step<=255&&data.step===currentStep
+   &&finite(data.start)&&finite(data.boundaryEnd)&&data.start>=0&&data.start<=data.boundaryEnd&&data.boundaryEnd<=duration
+   &&data.start===(steps?currentStart:0)&&data.boundaryEnd===(steps?currentEnd:duration)
+   &&(known?finite(data.motionEnd)&&data.motionEnd>=data.start&&data.motionEnd<=data.boundaryEnd:data.timeSource==='unknown'&&data.motionEnd===null)
+   &&typeof data.held==='boolean'&&['none','natural','finish'].includes(data.holdReason)&&data.held===(data.holdReason!=='none');
+ }
+ if(data.cm==='runtimeProfile'){
+  return fromChild&&data.version===1&&['commandEpoch','seekId'].every(k=>Number.isInteger(data[k])&&data[k]>=0&&data[k]<=1e9)&&data.seekId>0
+   &&data.profile==='om-9141-observer-v1'&&data.sourceSha256==='9141fecc75dead2c4f6a1cefd8282144eaaecc5d3418ce6f567dbddb573693ab'
+   &&finite(data.startedAt)&&data.startedAt>=0&&data.startedAt<=1e15&&finite(data.settleMs)&&data.settleMs>0&&data.settleMs<=60000
+   &&data.paintMs===5000&&typeof data.mediaFree==='boolean';
+ }
+ if(data.cm==='diagnostic'){
+  const phases=['seek-start','timeline-wait','timeline-done','media-wait','media-done','fonts-wait','fonts-done','buildReady-wait','buildReady-done','images-wait','images-done','raf-wait','raf-done','seek-resolve','seek-reject','command-dispatch','command-resolve','command-reject','command-stale'];
+  return fromChild&&data.version===1&&['seq','commandEpoch','seekId'].every(k=>Number.isInteger(data[k])&&data[k]>=0&&data[k]<=1e9)
+   &&Number.isInteger(data.step)&&data.step>=0&&data.step<=255&&phases.includes(data.phase)&&['wait','ok','error'].includes(data.outcome)
+   &&['at','elapsed'].every(k=>finite(data[k])&&data[k]>=0&&data[k]<=86400000)&&finite(data.t)&&data.t>=0&&data.t<=86400;
+ }
+ if(data.cm==='viewport')return !fromChild&&finite(data.width)&&data.width>0&&data.width<=8192&&finite(data.height)&&data.height>0&&data.height<=8192&&(!Object.hasOwn(data,'controlInsetBottom')||finite(data.controlInsetBottom)&&data.controlInsetBottom>=0&&data.controlInsetBottom<=512);
+ if(data.cm==='inspect')return fromChild&&typeof data.available==='boolean'&&typeof data.enabled==='boolean'&&(!data.enabled||data.available);
+ if(data.cm==='inspectRotate')return !fromChild&&finite(data.dx)&&Math.abs(data.dx)<=.5&&finite(data.dy)&&Math.abs(data.dy)<=.5;
+ if(data.cm==='inspectZoom')return !fromChild&&finite(data.factor)&&data.factor>=.5&&data.factor<=2;
+ if(data.cm==='inspectReset')return !fromChild;
+ if(data.cm==='metadata'){
+  const integer=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+  return fromChild&&data.version===1&&finite(data.duration)&&data.duration>0&&data.duration<=86400
+   &&integer(data.width,8192)&&integer(data.height,8192)&&((data.width===0&&data.height===0)||(data.width>0&&data.height>0))
+   &&integer(data.steps,256)&&integer(data.step,255)&&(data.steps?data.step<data.steps:data.step===0)
+   &&finite(data.stepStart)&&finite(data.stepEnd)&&data.stepStart>=0&&data.stepEnd<=data.duration
+   &&(data.steps?data.stepStart<data.stepEnd:data.stepStart===0&&data.stepEnd===0)
+   &&typeof data.canTheme==='boolean'&&typeof data.canAccent==='boolean'&&['light','dark'].includes(data.theme)&&integer(data.accent,2);
+ }
+ if(data.cm==='theme')return !fromChild&&canTheme&&['light','dark'].includes(data.theme);
+ if(data.cm==='accent')return !fromChild&&canAccent&&Number.isInteger(data.accent)&&data.accent>=0&&data.accent<=2;
+ if(data.cm==='step')return !fromChild&&Number.isInteger(data.index)&&data.index>=0&&data.index<steps;
+ if(data.cm==='ready'||data.cm==='info'&&fromChild)return finite(data.duration)&&data.duration>0&&data.duration<=86400;
+ if('t'in data&&(!finite(data.t)||data.t<0||data.t>duration))return false;
+ if('playing'in data&&typeof data.playing!=='boolean')return false;
+ if('a'in data&&(!finite(data.a)||!finite(data.b)||data.a<0||data.b<data.a||data.b>duration))return false;
+ return true;
+}
+window.addEventListener('message',event=>{
+ const fromChild=event.source===inner.contentWindow;
+ const fromParent=event.source===parent&&event.origin===expectedParentOrigin;
+ if(!fromChild&&!fromParent||fromChild&&event.origin!=='null')return;
+ const data=event.data;
+ if(!valid(data,fromChild)||data.nonce!==(fromChild?innerNonce:hostNonce))return;
+ const now=performance.now();
+ if(fromChild&&['diagnostic','runtimeProfile'].includes(data.cm)){
+  if(now-diagnosticAt>=1000){diagnosticAt=now;diagnosticRate=0;}
+  if(++diagnosticRate>40||++diagnosticTotal>2000)return;
+  parent.postMessage({...data,nonce:hostNonce},expectedParentOrigin);return;
+ }
+ if(now-windowAt>=1000){windowAt=now;fromHost=fromInner=0;}
+ if(fromChild?++fromInner>60:++fromHost>60)return;
+ if(fromChild){
+  if(data.cm==='ready'||data.cm==='info'||data.cm==='metadata'){duration=data.duration;document.getElementById('notice').hidden=true;}
+  if(data.cm==='metadata'){steps=data.steps;currentStep=data.step;currentStart=data.stepStart;currentEnd=data.stepEnd;canTheme=data.canTheme;canAccent=data.canAccent;}
+  parent.postMessage({...data,nonce:hostNonce},expectedParentOrigin);
+ }else inner.contentWindow.postMessage({...data,nonce:innerNonce},'*');
+});
+inner.addEventListener('error',()=>parent.postMessage({cm:'failure',nonce:hostNonce},expectedParentOrigin));
+document.body.append(inner);
+}
+</script></html>

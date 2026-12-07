@@ -1,0 +1,27 @@
+{
+  "name": "web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "cd .. && node --test tests/node/*.mjs web/src/components/library/LibraryFilters.test.mjs web/src/api/feedback.test.mjs"
+  },
+  "dependencies": {
+    "html2canvas": "^1.4.1",
+    "pinia": "^3.0.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "supertokens-auth-react": "0.51.3",
+    "supertokens-web-js": "0.16.0",
+    "vue": "^3.5.38",
+    "vue-router": "^4.6.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@vitejs/plugin-vue": "^6.0.7",
+    "vite": "^8.1.0"
+  }
+}

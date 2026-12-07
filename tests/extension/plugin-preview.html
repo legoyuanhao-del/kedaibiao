@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>0.1.54 · 350px 隔离合成侧栏</title>
+<link rel="stylesheet" href="/preview-extension/content.css">
+<style>
+body{margin:24px;background:#f1f5f9;font:14px system-ui;color:#334155}h1{font-size:19px}
+.preview-tools{display:flex;gap:8px;margin:16px 0;flex-wrap:wrap}.preview-tools button{padding:7px 10px}
+#blih-panel{position:relative!important;top:auto!important;right:auto!important;width:350px!important;max-width:350px!important;opacity:1!important;margin:12px 0!important}
+</style>
+<h1>350px 模拟 B 站侧栏 · 插件 0.1.54</h1>
+<p>真实插件脚本与公共播放器；身份桥为本机只读替身。只用合成数据，不连接生产、不收录、不登录。</p>
+<div class="preview-tools"><button data-page="1">2D（P1）</button><button data-page="2">3D（P2）</button><button data-page="3">旧 v1（应为空）</button><button data-page="4">无动画（P4）</button><button id="other-video">模拟换 BV</button><button id="identity">模拟身份变化</button></div>
+<script>
+window.motionEvidence=[];window.addEventListener('message',e=>{if(e.data?.v2FixtureEvidence){motionEvidence.push({...e.data,at:performance.now()});if(motionEvidence.length>600)motionEvidence.shift();}});
+window.previewErrors=[];window.addEventListener('error',e=>previewErrors.push(e.message));
+window.addEventListener('unhandledrejection',e=>previewErrors.push(String(e.reason)));
+const changes=[];const values={panelDefaultMode:'expanded',panelBodyHeight:500};
+window.chrome={storage:{local:{
+ get(defaults,cb){const result=typeof defaults==='object'?{...defaults,...values}:{...values};if(cb)cb(result);return Promise.resolve(result)},
+ set(data){Object.assign(values,data);return Promise.resolve()},remove(){return Promise.resolve()}
+},onChanged:{addListener(fn){changes.push(fn)}}},runtime:{
+ getManifest(){return {version:'0.1.54'}},getURL(name){return '/preview-extension/'+name},
+ onMessage:{addListener(){}},async sendMessage(message){
+  if(message.type==='SERVER_FETCH'){
+   const url=new URL(message.url);if(message.method!=='GET'||!url.pathname.startsWith('/api/'))return {ok:false,status:405,error:'只读预览'};
+   const r=await fetch(url.pathname+url.search);return {ok:r.ok,status:r.status,data:await r.json()};
+  }
+  if(message.type==='SERVER_AUTH_STATE')return {ok:true,connected:false};
+  return {ok:false,status:403,error:'合成预览不请求 B 站或生产服务'};
+ }}};
+</script>
+<link rel="stylesheet" href="/preview-extension/reading-renderer.css">
+<script src="/preview-extension/settings.js"></script>
+<script src="/preview-extension/reading-renderer.js"></script>
+<script src="/preview-extension/content.js"></script>
+<script>
+// This only substitutes Chrome's background transport and the configured origin.
+// Rendering, tab switching and iframe lifecycle use unchanged extension code.
+getServerUrl=async()=> 'http://127.0.0.1:__PORT__';
+document.querySelectorAll('[data-page]').forEach(button=>button.onclick=()=>{
+ history.pushState({},'','/video/BV1MKbY6JECF?p='+button.dataset.page);
+ window.dispatchEvent(new PopStateEvent('popstate'));
+});
+document.getElementById('other-video').onclick=()=>{history.pushState({},'','/video/BV1AAAAAAAAA?p=1');window.dispatchEvent(new PopStateEvent('popstate'));};
+document.getElementById('identity').onclick=()=>changes.forEach(fn=>fn({serverToken:{oldValue:'synthetic',newValue:''}},'local'));
+</script>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.lego.bili-identity-pg-pull</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/python3</string>
+        <string>-I</string>
+        <string>-B</string>
+        <string>/path/to/pinned/backup.py</string>
+        <string>pull</string>
+        <string>--config</string>
+        <string>/path/to/private/client.json</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>BILI_IDENTITY_BACKUP_SYSLOG</key>
+        <string>1</string>
+    </dict>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>4</integer>
+        <key>Minute</key>
+        <integer>10</integer>
+    </dict>
+</dict>
+</plist>

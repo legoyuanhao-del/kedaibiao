@@ -1,0 +1,2483 @@
+{
+  "task": "U8-D结构与手机版关系约束盘点",
+  "baseline": "1e82be9268921cd2e63caa28ce0105b8750c5141",
+  "scope": "只读main 1e82源码调用与核心渲染；A/C核对20个核心渲染文件与10/16生产包SHA一致，但VideoDetailView容器main有未上线差异；未调用API/模型/真实生成、未写正式源码/HTML",
+  "canonical_types": [
+    {
+      "id": "insight_card",
+      "label": "核心洞见",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/InsightCard.vue",
+        "script_line": 1,
+        "template_line": 10,
+        "style_line": 21
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "statement"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "conditions",
+          "explanation",
+          "statement"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "statement为核心，explanation与conditions为从属补充",
+      "mobile_layout_constraint": "单列原文强调，适用条件紧随；长statement完整换行而非截断",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/InsightCard.vue",
+          "script_line": 1,
+          "template_line": 10,
+          "style_line": 21
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "causal_chain",
+      "label": "因果链",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/CausalChain.vue",
+        "script_line": 1,
+        "template_line": 10,
+        "style_line": 37
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "label",
+          "input_or_cause",
+          "mechanism",
+          "result"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "conditions",
+          "input_or_cause",
+          "label",
+          "mechanism",
+          "result"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "input_or_cause→mechanism→result，label命名该环，conditions说明成立条件",
+      "mobile_layout_constraint": "每环纵向起因/机制/结果，环间保持有向箭头和连接说明；嵌套承接该环，不把箭头误当装饰",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/CausalChain.vue",
+          "script_line": 1,
+          "template_line": 10,
+          "style_line": 37
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "timeline",
+      "label": "时间线",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/TimelineBlock.vue",
+        "script_line": 1,
+        "template_line": 10,
+        "style_line": 29
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "time_or_stage",
+          "title",
+          "description"
+        ],
+        "referenced_item_fields": [
+          "background",
+          "children",
+          "description",
+          "impact",
+          "time_or_stage",
+          "title",
+          "turning_point"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "time_or_stage、title、description按items原顺序，background/turning_point/impact从属于该节点",
+      "mobile_layout_constraint": "时间/阶段与事件同组单列，持续可见顺序标识，不能按文字长短重排",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/TimelineBlock.vue",
+          "script_line": 1,
+          "template_line": 10,
+          "style_line": 29
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "process_steps",
+      "label": "步骤流程",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/ProcessSteps.vue",
+        "script_line": 1,
+        "template_line": 10,
+        "style_line": 26
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "step_no",
+          "title",
+          "action"
+        ],
+        "referenced_item_fields": [
+          "action",
+          "cautions",
+          "children",
+          "goal",
+          "result",
+          "step_no",
+          "title"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "step_no、title、action，以及goal/result/cautions属于该编号步骤",
+      "mobile_layout_constraint": "编号固定窄栏，动作与从属信息主栏完整显示，长数组保持编号、子内容不外移",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/ProcessSteps.vue",
+          "script_line": 1,
+          "template_line": 10,
+          "style_line": 26
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "attribute_matrix",
+      "label": "属性矩阵",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/AttributeMatrix.vue",
+        "script_line": 1,
+        "template_line": 21,
+        "style_line": 49
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "object_name",
+          "attributes"
+        ],
+        "referenced_item_fields": [
+          "attributes",
+          "children",
+          "object_name"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "至少2行对象，columns非空且每列key/label真值；attributes空对象/空数组仍算字段存在。",
+        "attributes对象按key取值；兼容早期[{key,value|content|text}]；无值显示破折号。"
+      ],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "object_name对应columns.key/label，每个attributes单元与对象及字段交叉",
+      "mobile_layout_constraint": "可横向局部浏览并留对象/字段身份，或按对象纵排每字段带标签；任何方式不可丢列/隐去长值",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/AttributeMatrix.vue",
+          "script_line": 1,
+          "template_line": 21,
+          "style_line": 49
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "role_relation",
+      "label": "角色职责",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/RoleRelation.vue",
+        "script_line": 1,
+        "template_line": 17,
+        "style_line": 35
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "role_name",
+          "function"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "function",
+          "identity",
+          "inputs",
+          "outputs",
+          "relations",
+          "role_name"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "role_name/identity是角色，function/inputs/outputs是作用，relations.target_role/relation是指向",
+      "mobile_layout_constraint": "每角色一组，关系目标与动作同句或清晰箭头标出，不能只剩角色孤卡",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/RoleRelation.vue",
+          "script_line": 1,
+          "template_line": 17,
+          "style_line": 35
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "evidence_check",
+      "label": "证据分级",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/EvidenceCheck.vue",
+        "script_line": 1,
+        "template_line": 22,
+        "style_line": 40
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "claim",
+          "status",
+          "explanation"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "claim",
+          "evidence",
+          "explanation",
+          "limitations",
+          "source",
+          "status"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "status: verified/supported/uncertain/disputed/opinion；未知真值状态仍通过required校验，显示原值/未知。"
+      ],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "claim与status等级、explanation依据同时出现，evidence/source/limitations从属",
+      "mobile_layout_constraint": "等级与论断同卡；依据和局限带明确标签，长证据全文可达，未知等级不能伪装已确证",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/EvidenceCheck.vue",
+          "script_line": 1,
+          "template_line": 22,
+          "style_line": 40
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "paired_cards",
+      "label": "对照",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/PairedCards.vue",
+        "script_line": 1,
+        "template_line": 10,
+        "style_line": 29
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "left_label",
+          "left_content",
+          "right_label",
+          "right_content",
+          "relation"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "left_content",
+          "left_label",
+          "relation",
+          "right_content",
+          "right_label"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": true,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "left_label/content与right_label/content配对，由relation连接",
+      "mobile_layout_constraint": "手机纵排左对象→关系→右对象，重复对象标签保持对应；不混成无名散段",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/PairedCards.vue",
+          "script_line": 1,
+          "template_line": 10,
+          "style_line": 29
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "concept_collection",
+      "label": "关键概念",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/ConceptCollection.vue",
+        "script_line": 1,
+        "template_line": 21,
+        "style_line": 58
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "canonical_name",
+          "context",
+          "importance_reason"
+        ],
+        "referenced_item_fields": [
+          "aliases",
+          "canonical_name",
+          "concept_id"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "aliases是概念别名，不是组件type别名；需数组，真值字符串aliases.join可能抛错。",
+        "canonical_name/context/importance_reason均需存在，但主体只显示canonical_name、aliases和definition_*；context/importance_reason本轮不得误报缺字段也不得伪称已展示。"
+      ],
+      "nesting": {
+        "renders_item_children": false,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "canonical_name为概念，aliases是同义名；definition_status/snapshot/source控制资料状态",
+      "mobile_layout_constraint": "概念按钮可换行，展开面板完整定义/来源，加载/已入库/未入库三状态保持；正文末尾附录不混入叙事",
+      "interactions": [
+        "概念按钮切换/收起、来源外链"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/ConceptCollection.vue",
+          "script_line": 1,
+          "template_line": 21,
+          "style_line": 58
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "generic_progression",
+      "label": "递进",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/GenericProgression.vue",
+        "script_line": 1,
+        "template_line": 16,
+        "style_line": 28
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "title",
+          "content"
+        ],
+        "referenced_item_fields": [
+          "content",
+          "title"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "compact仅2–5项、title<=18且content<=42；container<=680仍可能横排，<=440转纵向。"
+      ],
+      "nesting": {
+        "renders_item_children": false,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "items原序title/content，节点之间有递进方向",
+      "mobile_layout_constraint": "手机纵向节点与向下箭头，不按自动等宽缩成极窄列；短/长compact分支均保顺序",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/GenericProgression.vue",
+          "script_line": 1,
+          "template_line": 16,
+          "style_line": 28
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "generic_parallel",
+      "label": "并列展开",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/GenericParallel.vue",
+        "script_line": 1,
+        "template_line": 27,
+        "style_line": 41
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "object_name",
+          "fields"
+        ],
+        "referenced_item_fields": [
+          "fields",
+          "object_name"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "至少2对象；每个fields须非空数组且所有field.label/content非空。",
+        "compact仅2–5对象、名称<=20、每对象1字段且内容<=68字；container<=440改一列。"
+      ],
+      "nesting": {
+        "renders_item_children": false,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "同级object_name与fields.label/content，跨对象比较需保字段身份",
+      "mobile_layout_constraint": "逐对象单列具名字段，保持同字段可对照，短compact也不能丢标签或把多对象内容串接",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/GenericParallel.vue",
+          "script_line": 1,
+          "template_line": 27,
+          "style_line": 41
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "generic_contrast",
+      "label": "对照",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/GenericContrast.vue",
+        "script_line": 1,
+        "template_line": 11,
+        "style_line": 21
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "left_label",
+          "left_content",
+          "right_label",
+          "right_content",
+          "relation"
+        ],
+        "referenced_item_fields": [
+          "left_content",
+          "left_label",
+          "relation",
+          "right_content",
+          "right_label"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [],
+      "nesting": {
+        "renders_item_children": false,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "left/right对象+同一relation，content当前按中文句末分句",
+      "mobile_layout_constraint": "手机纵排并清楚注明左右对象/共同字段；换行不割裂配对关系，长relation全文可达",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/GenericContrast.vue",
+          "script_line": 1,
+          "template_line": 11,
+          "style_line": 21
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    },
+    {
+      "id": "stock_holdings_summary",
+      "label": "股票与投资建议",
+      "kind": "canonical",
+      "aliases": [],
+      "dispatcher": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "renderer": {
+        "file": "web/src/components/analysis/StockHoldingsSummary.vue",
+        "script_line": 1,
+        "template_line": 32,
+        "style_line": 50
+      },
+      "schema": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "stock_name",
+          "stock_code",
+          "sector",
+          "investment_logic",
+          "period_change",
+          "outlook_risk"
+        ],
+        "referenced_item_fields": [
+          "position_status",
+          "stock_code",
+          "stock_name"
+        ]
+      },
+      "default_branch": "已注册type且items非空、每项required字段存在时动态挂载主体",
+      "failure_branch": "未知type/空items/任一项required缺失或空白→整组件fallback_markdown；fallback空则只留外壳/intro/refs",
+      "validation_notes": [
+        "position_status: 持仓/已操作、非持仓建议，其他显示状态未说明；stock_code未提供则不显示代码。",
+        "items在setup常量捕获，并非computed；同实例只换component prop时存在继续显示旧items的风险。",
+        "hasCode对真值stock_code调用trim，数字类型虽通过外壳存在校验仍可能抛错。"
+      ],
+      "nesting": {
+        "renders_item_children": false,
+        "scope": "8种主体调用NestedChildren；Vue不设置显式深度上限，非渲染者传入children不会出现"
+      },
+      "relation_invariant": "stock_name/code身份，sector/logic/change/risk与position_status同属该资产",
+      "mobile_layout_constraint": "每资产单列具名字段，持仓/非持仓/未说明状态不靠颜色，保留代码；外层样式依赖需显式带入",
+      "interactions": [
+        "只读展示；由正文容器处理时间定位与章节折叠"
+      ],
+      "css_sources": [
+        {
+          "file": "web/src/components/analysis/StockHoldingsSummary.vue",
+          "script_line": 1,
+          "template_line": 32,
+          "style_line": 50
+        },
+        {
+          "file": "web/src/components/analysis/ComponentCard.vue",
+          "line": 142
+        },
+        {
+          "file": "web/src/components/StructuredAnalysis.vue",
+          "line": 205
+        },
+        {
+          "file": "web/src/App.vue",
+          "line": 9
+        }
+      ],
+      "boundaries": [
+        "items缺失/空/单条/多条/长数组",
+        "每个required字段逐个缺失/null/空白字符串",
+        "中文长句/长英文/URL连续文本",
+        "source_refs缺失/空/长ref",
+        "intro与fallback含Markdown表格/列表/引用/代码",
+        "nested children空/多/混合类型/深嵌套/非法null"
+      ]
+    }
+  ],
+  "legacy_heuristic_variants": [
+    {
+      "id": "legacy.logic-ring",
+      "kind": "legacy_heuristic",
+      "label": "旧论证环（独立/嵌套）",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 216
+      },
+      "schema": [
+        "环标题",
+        "主张/论点/核心主张",
+        "机制/逻辑/运作机制",
+        "证据/论据/数据/关键证据",
+        "性质"
+      ],
+      "trigger": "RING_HEAD_RE匹配第N环；性质含推测/假说/可能/待验等加speculative标记",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "环序和起因机制证据标签保留；父观点→子论证环同组，不能层层缩窄",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.viewpoint-support",
+      "kind": "legacy_heuristic",
+      "label": "观点+支撑带",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 451
+      },
+      "schema": [
+        "claim",
+        "support",
+        "data",
+        "risk",
+        "other"
+      ],
+      "trigger": "标题/前8行关键词检测为viewpoint；无claim从other首行取；support/data/risk只有非空且有效内容>=6字符才显示",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.viewpoint-chain",
+      "kind": "legacy_heuristic",
+      "label": "父观点+子论证链",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 433
+      },
+      "schema": [
+        "观点文本行",
+        "第N环文本行"
+      ],
+      "trigger": "hasViewpoint且至少1环；另一入口ringsAfterViewpoint把原环合回section解析",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.interview-light",
+      "kind": "legacy_heuristic",
+      "label": "轻量访谈观点块",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 732
+      },
+      "schema": [
+        "【受访者/观点/访谈】标题",
+        "claim/support/data/risk行"
+      ],
+      "trigger": "renderStructuredBodyLight识别至少1个INTERVIEW_BLOCK；不显示观点块kicker",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.interview-full",
+      "kind": "legacy_heuristic",
+      "label": "完整访谈观点块",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 754
+      },
+      "schema": [
+        "【受访者/观点/访谈】或###/####观点标题",
+        "claim/support/data/risk行"
+      ],
+      "trigger": "renderStructuredBody识别显式块或标题块；显示观点块kicker；标题块在section切分后可达性受限，不能仅因函数存在就宣称所有h3标题都触发",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      },
+      "reachability": "显式【访谈】完整卡可达；标题块分支静态看被上游h2-h4分割阻断，尚不能算真实标题型覆盖"
+    },
+    {
+      "id": "legacy.steps-marker",
+      "kind": "legacy_heuristic",
+      "label": "旧编号步骤卡",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 781
+      },
+      "schema": [
+        "【步骤N/第N步/操作N】",
+        "title",
+        "正文行"
+      ],
+      "trigger": "至少2步骤才成卡；只有1步骤保留普通Markdown",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.steps-numbered",
+      "kind": "legacy_heuristic",
+      "label": "旧粗体编号步骤列表",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 804
+      },
+      "schema": [
+        "关键步骤/步骤拆解/操作流程/实操流程提示",
+        "N. **标题** 正文"
+      ],
+      "trigger": "仅full body额外分支识别，至少2项；通用general/light body没有此额外分支",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.timeline",
+      "kind": "legacy_heuristic",
+      "label": "旧阶段时间轴",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 851
+      },
+      "schema": [
+        "【阶段N/第N阶段/时期/纪元/朝代】",
+        "title(括号meta)",
+        "正文"
+      ],
+      "trigger": "至少2阶段才成轴；括号内容提取为时间/元信息",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.fact-check",
+      "kind": "legacy_heuristic",
+      "label": "作者说法/公开事实对照",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1039
+      },
+      "schema": [
+        "table.headers[2]",
+        "table.rows[][2]"
+      ],
+      "trigger": "classifyStructuredTable第一优先级：两列表头作者/视频/原文+观点与公开/核查/事实等命中",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "两个对象/同一字段一一对应，不能当无名正文竖排",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.asset-grid",
+      "kind": "legacy_heuristic",
+      "label": "旧表格转资产卡",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1053
+      },
+      "schema": [
+        "股票/证券/标的名称或代码",
+        "其他headers与cells"
+      ],
+      "trigger": "表头有身份且资产信号>=3；优先于证据表；每行一资产",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "身份、代码及全部具名字段保留；父CSS minmax280px小屏内层可能溢出",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.evidence-grid",
+      "kind": "legacy_heuristic",
+      "label": "旧证据卡网格",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1007
+      },
+      "schema": [
+        "论断主列",
+        "证据/等级列",
+        "可信度理由"
+      ],
+      "trigger": "claim信号>=1且level信号>=1；无额外列时evidence-card-grid；等级confirmed/speculated/debated/weak/unknown",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.evidence-rows",
+      "kind": "legacy_heuristic",
+      "label": "旧证据行列表",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1014
+      },
+      "schema": [
+        "论断主列",
+        "等级列",
+        "1+额外具名列"
+      ],
+      "trigger": "额外列>=1时evidence-row-list，<=680容器改纵排",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "论断、等级、依据三者对应，同一条证据不可跨卡散落",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.glossary",
+      "kind": "legacy_heuristic",
+      "label": "旧正向术语释义折叠",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1084
+      },
+      "schema": [
+        "headers:术语/概念/名词/名称/关键词→释义/定义/解释/含义/说明",
+        "rows"
+      ],
+      "trigger": "严格2列且正向表头命中，默认details关闭，预览44字符",
+      "interactions": "原生details展开完整定义",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.glossary-rev",
+      "kind": "legacy_heuristic",
+      "label": "旧反向释义术语折叠",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1080
+      },
+      "schema": [
+        "headers:定义→术语",
+        "rows"
+      ],
+      "trigger": "严格2列且反向表头命中，交换termIdx/defIdx",
+      "interactions": "原生details展开完整定义",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.section-h2",
+      "kind": "legacy_heuristic",
+      "label": "旧一级章节卡",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 372
+      },
+      "schema": [
+        "## heading",
+        "bodyLines"
+      ],
+      "trigger": "h2分sa-section；type为viewpoint-chain/viewpoint-support/evidence-grade/timeline/glossary/general；空body另走heading-only",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.section-h3-h4",
+      "kind": "legacy_heuristic",
+      "label": "旧小节单元",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 377
+      },
+      "schema": [
+        "###/#### heading",
+        "bodyLines"
+      ],
+      "trigger": "ts-level-3/4；空body加ts-heading-only；此分流不是新canonical组件",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.markdown-table",
+      "kind": "legacy_heuristic",
+      "label": "旧普通表格原样降级",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 550
+      },
+      "schema": [
+        "headers",
+        "separator",
+        "rows"
+      ],
+      "trigger": "special classify均不命中时push回原始Markdown，由renderMarkdownLite呈表格",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "内容保留完整，关系及同组标签不可散失",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    },
+    {
+      "id": "legacy.finance-inline",
+      "kind": "legacy_heuristic",
+      "label": "旧涨跌金融行内色",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 73
+      },
+      "schema": [
+        "inline文本"
+      ],
+      "trigger": "仅renderMarkdownLite对金融关键词加finance-up/down；MarkdownRenderer没有该分支",
+      "interactions": "只读展示",
+      "mobile_layout_constraint": "不只靠红绿表达涨跌，正文词完整保留",
+      "css_source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 205
+      }
+    }
+  ],
+  "base_reading_variants": [
+    {
+      "id": "base.paragraph",
+      "label": "普通段落/长英文/连续URL",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 198
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 199
+        }
+      ],
+      "schema": "逐非空行产生p，不做整段合并；长英文/URL并无自动链接能力",
+      "boundary": "超长无空格token/中英文混排/多空行/缩进；不得裁切文字"
+    },
+    {
+      "id": "base.heading",
+      "label": "标题h1-h5与h6降级",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 149
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 165
+        }
+      ],
+      "schema": "MarkdownRenderer支持h1-h5；renderMarkdownLite仅h1-h3，h4/h5/h6落普通p；scanHeadings扫描到h6但不等于正文支持h6",
+      "boundary": "多级/同名标题/只有标题/空章节/深标题/代码围栏内伪标题"
+    },
+    {
+      "id": "base.table",
+      "label": "Markdown普通表格",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 107
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 52
+        }
+      ],
+      "schema": "管道列头+分隔行+管道数据；Lite补齐短行、截多列并按冒号对齐；MarkdownRenderer不保对齐且短行补齐逻辑位于已slice回调内，可能少td",
+      "boundary": "0行/1行/多行/多列/长表头/短行/转义竖线未支持；明确横向浏览而非丢列"
+    },
+    {
+      "id": "base.lists",
+      "label": "有序/无序列表",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 182
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 184
+        }
+      ],
+      "schema": "数字.或数字)→ol；-或*→ul；trim掉缩进，现实现不构造层级列表；+号与任务勾选不是完整GFM",
+      "boundary": "单双项/100+项/有序与无序切换/多层缩进应标现有扁平退化，设计保原层级文本可读"
+    },
+    {
+      "id": "base.quote",
+      "label": "Markdown引用",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 137
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 154
+        }
+      ],
+      "schema": "连续>行同块；Lite逐行转义再br，MarkdownRenderer先join(<br>)再escape导致多行br成为可见字面量；原始HTML不执行",
+      "boundary": "单/多行/嵌套>符/超长引文/引用内部列表"
+    },
+    {
+      "id": "base.code",
+      "label": "围栏代码/行内code",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 84
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 88
+        }
+      ],
+      "schema": "三反引号围栏与language类；不做语法高亮；行内单反引号；未闭围栏读到EOF；原始HTML转义",
+      "boundary": "长代码行/多行/空块/未闭围栏/语言名/窄屏局部横滑"
+    },
+    {
+      "id": "base.inline",
+      "label": "粗体/斜体/行内金句/分隔线",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 20
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 60
+        }
+      ],
+      "schema": "**strong**、*em*、`code`、==quote==、---/***/___；金句样式只在StructuredAnalysis祖先:deep有完整定义",
+      "boundary": "跨行强调/与代码内字符冲突/纯等号文本/长金句换行"
+    },
+    {
+      "id": "base.timestamp",
+      "label": "时间定位控件",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 30
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 70
+        },
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1215
+        }
+      ],
+      "schema": "MM:SS/H:MM:SS；Renderer为span.time-link，Lite为button.summary-time-link；quick→打开B站原P时间，其余→字幕页定位高亮",
+      "boundary": "无URL/无字幕行/合并源P/时间早于首行/很长字幕列表；span现缺键盘button语义"
+    },
+    {
+      "id": "base.link-fallback",
+      "label": "Markdown链接与原始HTML降级",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 20
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 60
+        }
+      ],
+      "schema": "两渲染器均无[文字](url)和自动URL链接规则；不是可点击链接组件，保持字面文本；<a>/<iframe>等转义",
+      "boundary": "长URL/超长英文/含括号/安全转义；展厅如呈可点击新链接需标未来布局而不能冒称现有能力"
+    },
+    {
+      "id": "base.media-fallback",
+      "label": "Markdown图片/音视频不支持",
+      "sources": [
+        {
+          "file": "web/src/components/MarkdownRenderer.vue",
+          "line": 20
+        },
+        {
+          "file": "web/src/utils/analysisRender.js",
+          "line": 60
+        }
+      ],
+      "schema": "无Markdown image/video/audio/iframe渲染分支，无mermaid渲染器；图片语法普通文本，mermaid仅代码",
+      "boundary": "区分下述真实summary_image和站外原视频入口，不造播放器"
+    },
+    {
+      "id": "base.summary-image",
+      "label": "逻辑图产物图片",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1522
+        },
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 3216
+        }
+      ],
+      "schema": "artifacts.artifact_type=summary_image，src=artifactUrl；缺失显示未生成",
+      "boundary": "无产物/高宽比/超宽字小图/加载失败现无专门errorUI；不把任意Markdown图当可达媒体"
+    },
+    {
+      "id": "base.transcript",
+      "label": "分段字幕/纯文本字幕/合并分P分隔",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1618
+        },
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1639
+        }
+      ],
+      "schema": "segments from|start、text|content；有URL时间外链，无URL纯span；无segments则content_text pre；分P partStart/partLabel插分隔",
+      "boundary": "0/1/万行/超长单行/时间顺序/源分P时间；只读盘点不请求抓字幕"
+    },
+    {
+      "id": "base.summary-seven",
+      "label": "全文梳理七组要点速览",
+      "sources": [
+        {
+          "file": "web/src/components/StructuredSummary.vue",
+          "line": 9
+        },
+        {
+          "file": "web/src/utils/overview.js",
+          "line": 3
+        }
+      ],
+      "schema": [
+        "主题",
+        "背景",
+        "视频结构",
+        "逻辑来源",
+        "核心论点",
+        "例子细节",
+        "视频关键论点"
+      ],
+      "behavior": "根content_json或标准总结包装；array真值过滤、string按换行拆、object按key:JSON.stringify值；七个details永远列出，有内容默认open，无内容显示暂无",
+      "boundary": "JSON非法/缺失/空array/空object/嵌套对象/很长行/七组混合有无"
+    },
+    {
+      "id": "base.paragraph-outline",
+      "label": "分段概要新合同与旧摘要",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1087
+        },
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1137
+        },
+        {
+          "file": "web/src/utils/paragraph.js",
+          "line": 120
+        }
+      ],
+      "schema": "paragraphSummary.overview + outline[{timestamp,title,part_outline[{timestamp,content}]}]或outline_summary；优先新合同；旧quickSummary.content_markdown走来源标题规范/合并时间平移/系统字幕匹配时间",
+      "boundary": "仅总体摘要/仅outline_summary/outline空/多P重复标题/映射块数不一致/数字或字符串时间/内容多别名"
+    },
+    {
+      "id": "base.overview-cards",
+      "label": "当前概览四入口预览",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1562
+        },
+        {
+          "file": "web/src/utils/overview.js",
+          "line": 32
+        }
+      ],
+      "schema": "chapters5/transcriptLines5/coreArgs6/analysisTitles6；transcript预览截42字；点击切页签",
+      "boundary": "本轮保留结构盘点但用户手机版要移除概览，不把截断预览当完整阅读内容"
+    },
+    {
+      "id": "base.opinion-reading",
+      "label": "观点卡/旧资料卡/论证环",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1777
+        },
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1862
+        }
+      ],
+      "schema": "claim或pointTitle、pointBody、source_quote、issue/subject/stance/framework、concepts、creator_name/video_title；ring_items|composite_children，ring.claim|主张和nature|性质；旧卡details折叠",
+      "boundary": "当前/legacy/空/多环/长引用；概念跳转管理员限制、来源视频链接保持权限"
+    },
+    {
+      "id": "base.content-review",
+      "label": "详情末尾内容核查提示",
+      "sources": [
+        {
+          "file": "web/src/views/VideoDetailView.vue",
+          "line": 1770
+        },
+        {
+          "file": "web/src/components/ContentReviewPanel.vue",
+          "line": 21
+        }
+      ],
+      "schema": "6 issue_type +未知；analysis/material上下文两块、source标签、时间定位、votes.A/B/C；无项/接口失败/开关关闭整块不显示",
+      "boundary": "双文本同项配对/长引用/0票/登录禁投/异步失败；父详情未绑定focus-analysis事件且未传anchorPrefix，不能承诺其章节href必然有效"
+    }
+  ],
+  "dispatcher_branches": [
+    {
+      "id": "content_json.missing_or_invalid",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 12
+      },
+      "behavior": "缺content_json/非法JSON/structure缺失或status非completed/有效组件数组空→null，若无inline_quotes转旧启发式"
+    },
+    {
+      "id": "markdown.empty",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 187
+      },
+      "behavior": "正文空直接null，StructuredAnalysis显示暂无结构化内容"
+    },
+    {
+      "id": "hash.stale",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 191
+      },
+      "behavior": "存在anchor.article_sha256且与正文不符→bodyOnly纯正文，内联quote仍经精确范围装饰；无法算hash放行"
+    },
+    {
+      "id": "quotes.only",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 196
+      },
+      "behavior": "只有合法inline_quotes走分段Markdown，不走旧启发式；offset/excerpt不匹配则不装饰"
+    },
+    {
+      "id": "tail.fixed",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 211
+      },
+      "behavior": "concept_collection/stock_holdings_summary固定末尾，不删正文，不必正文anchor"
+    },
+    {
+      "id": "coverage.valid",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 235
+      },
+      "behavior": "schema article-coverage-v1、mode replace、offset范围、excerpt精确、可算hash一致→替换对应正文范围"
+    },
+    {
+      "id": "coverage.conflict",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 225
+      },
+      "behavior": "按start和index排序，重叠coverage失效，再按full_pipeline隐藏或旧插入降级"
+    },
+    {
+      "id": "coverage.full_pipeline.hide",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 241
+      },
+      "behavior": "full_pipeline下白名单关系类型缺有效coverage隐藏卡、保正文；insight_card例外；evidence_check不在该隐藏白名单"
+    },
+    {
+      "id": "anchor.resolve",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 130
+      },
+      "behavior": "旧/backfill/insight/evidence：excerpt→offset(与excerpt匹配)→heading_path末级+heading_occurrence；插入点若落coverage范围移其末端"
+    },
+    {
+      "id": "anchor.unresolved",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 244
+      },
+      "behavior": "找不到anchor只追加title+fallback_markdown普通段落，空fallback过滤；不产生ComponentCard"
+    },
+    {
+      "id": "card.unknown_or_invalid",
+      "source": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 85
+      },
+      "behavior": "注册type且items非空并字段齐全才挂主体；未知/无items/字段缺失整卡fallback或空壳；数组/对象空值仍算present"
+    },
+    {
+      "id": "nested.dynamic",
+      "source": {
+        "file": "web/src/components/analysis/NestedChildren.vue",
+        "line": 3
+      },
+      "behavior": "嵌套由8主体→NestedChildren defineAsyncComponent打断循环引用；未知子type仍用外壳fallback，未限制深度"
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "exclude.dev-fixture",
+      "source": {
+        "file": "web/src/router/index.js",
+        "line": 40
+      },
+      "why": "DEV-only fixture不是真实详情入口；可作验证工具，不能据它声称真实库有全部13类型"
+    },
+    {
+      "id": "exclude.compare-workbench",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1541
+      },
+      "why": "/video/:key/compare、/chain 管理工作台均有各自的路由，不属于此次手机正文；相同StructuredAnalysis复用只证明组件复用，不扩大本轮页面范围"
+    },
+    {
+      "id": "exclude.admin-generation",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1997
+      },
+      "why": "后台配置/PromptCompare/J21审核/生成自定义解读表单是操作工具，不是正文组件；不触发模型/生成/投票"
+    },
+    {
+      "id": "exclude.pk-actions",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1942
+      },
+      "why": "详情PK创建/对比列表为独立操作任务，保留范围标记但不纳正文组件展厅；观点只读卡已纳入"
+    },
+    {
+      "id": "exclude.related-navigation",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1900
+      },
+      "why": "推荐与同UP视频卡是导航列表，不是文章阅读布局；不把正式VideoCard加入本轮结构类型数量"
+    },
+    {
+      "id": "exclude.export",
+      "source": {
+        "file": "web/src/utils/export.js",
+        "line": 189
+      },
+      "why": "独立HTML导出与截图导出有自己样式/renderer路径；非详情实时阅读，不能把导出支持当页面支持"
+    },
+    {
+      "id": "exclude.legacy-app",
+      "source": {
+        "file": "web/src/router/index.js",
+        "line": 69
+      },
+      "why": "server/app/static/旧站/legacy为另一个前端，不是现役Vue阅读入口；本报告legacy指现役analysisRender仍可达的旧记录呈现"
+    }
+  ],
+  "entry_evidence": [
+    {
+      "file": "web/src/router/index.js",
+      "line": 69
+    },
+    {
+      "file": "web/src/views/VideoDetailView.vue",
+      "line": 765
+    },
+    {
+      "file": "web/src/views/VideoDetailView.vue",
+      "line": 1710
+    },
+    {
+      "file": "web/src/views/VideoDetailView.vue",
+      "line": 1668
+    },
+    {
+      "file": "web/src/views/VideoDetailView.vue",
+      "line": 1599
+    },
+    {
+      "file": "web/src/components/StructuredAnalysis.vue",
+      "line": 27
+    },
+    {
+      "file": "web/src/components/StructuredAnalysis.vue",
+      "line": 175
+    },
+    {
+      "file": "web/src/components/StructuredAnalysis.vue",
+      "line": 198
+    }
+  ],
+  "general_boundaries": [
+    "每类required字段缺失/null/空白，不把整个fallback当该主体真实展示",
+    "items 0/1/多/超长；矩阵单行和parallel单对象必fallback",
+    "嵌套根/子/深层、合法/未知type/非法null；8支持者与5不支持者分清",
+    "所有长内容必须可达：横滑/展开均应明确，不裁断、不省略字段；对照始终保对象同字段，因果/时间/步骤保方向顺序，角色保动作指向，证据保论断等级依据",
+    "展厅元信息（type、数据来源、schema、断言、样本ID）置于正文外，不渲染成读者正文",
+    "只列源结构与缺口，不把静态源码推断冒称手机浏览器已通过"
+  ],
+  "field_aliases": [
+    {
+      "scope": "component.type",
+      "mapping": "无客户端type别名映射；TYPE_LABEL只是中文展示名；未知type整体fallback",
+      "source": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      }
+    },
+    {
+      "scope": "summary",
+      "mapping": "content_json[标准总结]或根对象；字符串JSON或已解析对象",
+      "source": {
+        "file": "web/src/components/StructuredSummary.vue",
+        "line": 21
+      }
+    },
+    {
+      "scope": "matrix.attributes",
+      "mapping": "对象[key]；兼容数组项key + value ?? content ?? text",
+      "source": {
+        "file": "web/src/components/analysis/AttributeMatrix.vue",
+        "line": 11
+      }
+    },
+    {
+      "scope": "role.relations",
+      "mapping": "字符串或[{target_role,relation}]数组",
+      "source": {
+        "file": "web/src/components/analysis/RoleRelation.vue",
+        "line": 10
+      }
+    },
+    {
+      "scope": "concept.aliases",
+      "mapping": "概念同义名数组，和type alias是两回事",
+      "source": {
+        "file": "web/src/components/analysis/ConceptCollection.vue",
+        "line": 34
+      }
+    },
+    {
+      "scope": "paragraph.text",
+      "mapping": "string；object.content|content_markdown|summary|content_json.summary|content_json.raw.model_result.summary|text（按源码优先级）",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1108
+      }
+    },
+    {
+      "scope": "transcript.segment",
+      "mapping": "from ?? start用于详情行时间；text || content；paragraph匹配工具start ?? from是另一个入口优先级",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1623
+      }
+    },
+    {
+      "scope": "point.rings",
+      "mapping": "ring_items || composite_children；claim || 主张；nature || 性质",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1844
+      }
+    },
+    {
+      "scope": "legacy.ring.fields",
+      "mapping": "主张|论点|核心主张、机制|逻辑|运作机制、证据|论据|数据|关键证据、性质",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 209
+      }
+    },
+    {
+      "scope": "legacy.table.headers",
+      "mapping": "先去Markdown标点/空白/括号，后以关键词匹配；fact-check→asset→evidence→glossary正反→普通table优先级不能换",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 907
+      }
+    }
+  ],
+  "dispatcher_sets": [
+    {
+      "name": "StructuredAnalysis模板",
+      "source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 171
+      },
+      "branches": [
+        "planReady=false加载",
+        "plan.bodyOnly→MarkdownRenderer",
+        "plan.segments.md→MarkdownRenderer",
+        "plan.segments.component→ComponentCard",
+        "plan.tail→ComponentCard",
+        "plan.fallbacks→cc-unresolved普通HTML",
+        "plan=null且content空→空态",
+        "plan=null且content非空→旧renderAnalysisRichBody HTML"
+      ]
+    },
+    {
+      "name": "ComponentCard动态主体",
+      "source": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 25
+      },
+      "branches": [
+        "insight_card",
+        "causal_chain",
+        "timeline",
+        "process_steps",
+        "attribute_matrix",
+        "role_relation",
+        "evidence_check",
+        "paired_cards",
+        "concept_collection",
+        "generic_progression",
+        "generic_parallel",
+        "generic_contrast",
+        "stock_holdings_summary",
+        "unknown→fallback_markdown",
+        "items空/缺字段→fallback_markdown",
+        "fallback也空→标题/intro/refs外壳",
+        "intro可选→renderMarkdownLite",
+        "refs仅保留ref真值对象"
+      ]
+    },
+    {
+      "name": "章节type检测",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 387
+      },
+      "branches": [
+        "viewpoint+chain",
+        "viewpoint+support",
+        "evidence-grade",
+        "glossary",
+        "timeline",
+        "general"
+      ]
+    },
+    {
+      "name": "章节头布局",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 356
+      },
+      "branches": [
+        "h2有body→sa-section",
+        "h2空body→sa-heading-only",
+        "h3有/无body→ts-level-3及heading-only",
+        "h4有/无body→ts-level-4及heading-only"
+      ]
+    },
+    {
+      "name": "旧richBody环入口",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 267
+      },
+      "branches": [
+        "无环→renderStructuredMarkdownSegment",
+        "有环但紧跟观点→合回原行再按章节解析",
+        "独立环→pre与post正文+logic-chain"
+      ]
+    },
+    {
+      "name": "旧body light",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 536
+      },
+      "branches": [
+        "table普通→原Markdown",
+        "fact-check",
+        "asset-grid",
+        "evidence-grade",
+        "glossary/glossary-rev",
+        "访谈显式块→light",
+        "步骤显式块>=2",
+        "阶段显式块>=2",
+        "普通行→renderMarkdownLite"
+      ]
+    },
+    {
+      "name": "旧body full",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 599
+      },
+      "branches": [
+        "table普通→原Markdown",
+        "fact-check",
+        "asset-grid",
+        "evidence-grade",
+        "glossary/glossary-rev",
+        "访谈显式块→full",
+        "步骤显式块>=2",
+        "提示后粗体编号步骤>=2（full特有）",
+        "阶段显式块>=2",
+        "h3/h4访谈标题块（前置章节切分阻断，疑似死分支）",
+        "普通行→renderMarkdownLite"
+      ]
+    },
+    {
+      "name": "旧表格分类",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 907
+      },
+      "branches": [
+        "fact-check两列优先",
+        "asset-grid有身份+3信号",
+        "evidence-grade论断+证据",
+        "glossary两列正向",
+        "glossary-rev两列反向",
+        "table未命中特殊"
+      ]
+    },
+    {
+      "name": "旧证据布局/等级",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 1007
+      },
+      "branches": [
+        "extraColCount>=1→evidence-row-list",
+        "无额外列→evidence-card-grid",
+        "等级confirmed/speculated/debated/weak/unknown",
+        "明确置信度(理由)拆分或前缀剥离"
+      ]
+    },
+    {
+      "name": "MarkdownRenderer语法",
+      "source": {
+        "file": "web/src/components/MarkdownRenderer.vue",
+        "line": 74
+      },
+      "branches": [
+        "空行关闭列表",
+        "三反引号代码",
+        "分隔线",
+        "管道表格",
+        ">引用",
+        "h5",
+        "h4",
+        "h3",
+        "h2",
+        "h1",
+        "数字ol",
+        "-/* ul",
+        "其他p",
+        "inline code/quote/strong/em/timestamp；HTML转义，不支持链接/媒体"
+      ]
+    },
+    {
+      "name": "renderMarkdownLite语法",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 33
+      },
+      "branches": [
+        "空行关闭列表",
+        "三反引号代码",
+        "分隔线",
+        "管道表格含对齐",
+        ">引用",
+        "h3",
+        "h2",
+        "h1",
+        "数字ol",
+        "-/* ul",
+        "其他p含h4/h5/h6",
+        "inline code/quote/strong/em/timestamp/finance；HTML转义，不支持链接/媒体"
+      ]
+    },
+    {
+      "name": "Summary七字段值类型",
+      "source": {
+        "file": "web/src/components/StructuredSummary.vue",
+        "line": 24
+      },
+      "branches": [
+        "数组过滤真值",
+        "字符串按换行",
+        "对象转key:value/JSON",
+        "其他空数组",
+        "7固定details有值open/无值暂无"
+      ]
+    },
+    {
+      "name": "分段概要来源",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1087
+      },
+      "branches": [
+        "paragraph新合同优先",
+        "无新合同且quick缺失→空",
+        "旧quick+mergeMap→兼容时间平移",
+        "官方摘要保原时间",
+        "项目摘要→字幕自动时间匹配",
+        "新合同有outline→时间章节/无outline但outline_summary→章节说明"
+      ]
+    },
+    {
+      "name": "概念状态",
+      "source": {
+        "file": "web/src/components/analysis/ConceptCollection.vue",
+        "line": 14
+      },
+      "branches": [
+        "loading优先",
+        "definition_snapshot非空→loaded",
+        "其他missing",
+        "未选无panel/同一概念再次选择收起/换选另一概念"
+      ]
+    },
+    {
+      "name": "证据状态",
+      "source": {
+        "file": "web/src/components/analysis/EvidenceCheck.vue",
+        "line": 9
+      },
+      "branches": [
+        "verified",
+        "supported",
+        "uncertain",
+        "disputed",
+        "opinion",
+        "unknown原状态文本"
+      ]
+    },
+    {
+      "name": "持仓状态",
+      "source": {
+        "file": "web/src/components/analysis/StockHoldingsSummary.vue",
+        "line": 24
+      },
+      "branches": [
+        "持仓/已操作→holding",
+        "非持仓建议→recommendation",
+        "其余→unknown",
+        "stock_code空或未提供→不显示"
+      ]
+    },
+    {
+      "name": "嵌套children",
+      "source": {
+        "file": "web/src/components/analysis/NestedChildren.vue",
+        "line": 13
+      },
+      "branches": [
+        "children.length=0→无子容器",
+        "children有项→异步ComponentCard递归；无显式深度上限",
+        "top组件过滤非法项，但nested子项未做同等过滤"
+      ]
+    }
+  ],
+  "static_risks": [
+    {
+      "id": "R1",
+      "risk": "MarkdownRenderer多行引用先join(<br>)再转义，<br>可能显示成正文；Lite没有同样问题",
+      "source": {
+        "file": "web/src/components/MarkdownRenderer.vue",
+        "line": 145
+      }
+    },
+    {
+      "id": "R2",
+      "risk": "MarkdownRenderer短表格行在slice之后才补空cells，生成td数量可能少于表头；Lite先补再slice",
+      "source": {
+        "file": "web/src/components/MarkdownRenderer.vue",
+        "line": 126
+      }
+    },
+    {
+      "id": "R3",
+      "risk": "NestedChildren对子项无对象/非null检查；ComponentCard模板直接component.type，嵌套null可能抛错",
+      "source": {
+        "file": "web/src/components/analysis/NestedChildren.vue",
+        "line": 17
+      }
+    },
+    {
+      "id": "R4",
+      "risk": "通用required仅查存在，不严格查类型/枚举；空对象/空数组/false/0可通过；numeric stock_code.trim、字符串aliases.join、null relation项访问可能抛错",
+      "source": {
+        "file": "web/src/components/analysis/ComponentCard.vue",
+        "line": 74
+      }
+    },
+    {
+      "id": "R5",
+      "risk": "StockHoldingsSummary setup时const items抓取props旧值；同type组件复用且换source时可能留旧资产列表",
+      "source": {
+        "file": "web/src/components/analysis/StockHoldingsSummary.vue",
+        "line": 17
+      }
+    },
+    {
+      "id": "R6",
+      "risk": "parseInterviewHeadingBlocks仅由full body调用，但公开入口section scanner先拆走h2-h4，因此h3/h4标题型识别疑似不可达；显式【访谈】型仍可达",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 707
+      }
+    },
+    {
+      "id": "R7",
+      "risk": "INTERVIEW_HEADING_RE/STEP_HEADING_RE/TIMELINE_HEADING_RE只有定义未使用，不是额外支持的标题别名协议",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 682
+      }
+    },
+    {
+      "id": "R8",
+      "risk": "旧richBody先按所有h2-h4拆section且不识别代码围栏，代码内#标题或表格文字可被启发式误分；组件模式MarkdownRenderer无该外层section扫描",
+      "source": {
+        "file": "web/src/utils/analysisRender.js",
+        "line": 329
+      }
+    },
+    {
+      "id": "R9",
+      "risk": "HTML标题/列表支持度两渲染器不同；scanHeadings支持h6仅用于anchor，不等于视觉渲染支持h6",
+      "source": {
+        "file": "web/src/utils/analysisComponents.js",
+        "line": 103
+      }
+    },
+    {
+      "id": "R10",
+      "risk": "ContentReviewPanel父详情未绑定focus-analysis，且StructuredAnalysis该调用未传anchorPrefix；现存章节href不可据源码承诺一定定位成功",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1770
+      }
+    },
+    {
+      "id": "R11",
+      "risk": "普通Markdown表格无局部scroll wrapper；matrix最小320、asset280/证据260/访谈220等内层固定最小宽，手机再减外边距后可能超宽",
+      "source": {
+        "file": "web/src/components/StructuredAnalysis.vue",
+        "line": 742
+      }
+    },
+    {
+      "id": "R12",
+      "risk": "组件多数主字段用Vue文本插值而非Markdown；正文表格或列表嵌入item.content会按字面出现，不可复用Markdown样式当已支持",
+      "source": {
+        "file": "web/src/components/analysis/GenericProgression.vue",
+        "line": 21
+      }
+    }
+  ],
+  "permission_scope": [
+    {
+      "id": "public.current-reading",
+      "state": "public_reading",
+      "behavior": "/video/:key无requiresAuth；可见official/custom/community/private版本均由API返回决定，前端同一StructuredAnalysis显示，不额外拉管理历史",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 765
+      }
+    },
+    {
+      "id": "overview.existing-only",
+      "state": "existing_reachable_excluded_new_mobile",
+      "behavior": "现有overview可达；A已明确手机版新阅读去概览，结构盘点保留，展厅不得把它放回新阅读入口",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 533
+      }
+    },
+    {
+      "id": "points.current",
+      "state": "conditional_public_reading",
+      "behavior": "TABS.kp当前未加admin前端门槛，API返回已允许卡可读；概念跳知识库动作只对管理员开放",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 657
+      }
+    },
+    {
+      "id": "points.legacy",
+      "state": "api_visibility_required",
+      "behavior": "前端legacy details未单独isAdmin gate，但当前版无卡提示历史仅管理员追溯；不能仅凭模板存在把后台历史数据列公开。仅API实际允许返回的旧资料卡可纳样本，交样本D核实公开过滤",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 578
+      }
+    },
+    {
+      "id": "review.public",
+      "state": "feature_gated_public_reading",
+      "behavior": "父(promptV2Shadow||isAdmin)且子(forceDisplay||res.feature_enabled)且items非空才呈现；普通用户总开关需开且API可见才读，匿名投票按钮禁用，不做投票",
+      "source": {
+        "file": "web/src/components/ContentReviewPanel.vue",
+        "line": 112
+      }
+    },
+    {
+      "id": "review.admin",
+      "state": "admin_shadow_excluded_from_public",
+      "behavior": "admin forceDisplay可在总开关关时预览；这不是公开阅读默认组件，后台影子样本只能管理员分组",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1773
+      }
+    },
+    {
+      "id": "formal.nonknowledge",
+      "state": "admin_raw_only",
+      "behavior": "非知识类formal原始判定正文仅admin且showNonKnowledgeRaw展开才显示；普通新阅读只说明，不公开raw",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1659
+      }
+    },
+    {
+      "id": "analysis.nonknowledge-history",
+      "state": "api_visible_readonly_history",
+      "behavior": "非知识可能有早期API可见旧专题解读，仅供阅读参考；不解除生成禁令，不拿后台不可见版本补前台",
+      "source": {
+        "file": "web/src/views/VideoDetailView.vue",
+        "line": 1686
+      }
+    }
+  ]
+}

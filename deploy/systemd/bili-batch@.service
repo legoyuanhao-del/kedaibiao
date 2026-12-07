@@ -1,0 +1,27 @@
+# 18C / E10-A：批次分析 systemd 模板单元（安装到 /etc/systemd/system/bili-batch@.service）
+# 安装一律走 scripts/vps_batch_install.sh（幂等），它会同时把令牌 drop-in 符号链接装好。
+# 启动一律走 scripts/vps_batch.sh start <name>，不要直接 systemctl start（会缺 args/bvids 而 4 号退出）。
+#
+# 令牌模型：BLIH_SERVICE_TOKEN 的唯一来源是 Web 服务的 drop-in
+#   /etc/systemd/system/bili-learning-hub.service.d/service-token.conf
+# 安装脚本把它**符号链接**到 /etc/systemd/system/bili-batch@.service.d/（单一事实源，不复制）。
+# 令牌只以子进程环境变量存在；单元文件、命令行、journal、落盘文件都没有它。
+#
+# ⚠️ 本单元不解决"Web 服务重启杀掉在跑 job"：分析执行仍在 uvicorn 线程内，
+# systemctl restart bili-learning-hub 照样中断批次。根治是 E10-B（独立 worker/持久队列）。
+[Unit]
+Description=Bili Learning Hub 批次分析（%i）
+After=bili-learning-hub.service
+
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/bili-learning-hub-releases/current
+ExecStart=/home/ubuntu/bili-learning-hub-releases/current/scripts/batch_runner.sh %i
+Restart=no
+# 批次驱动是轻量 HTTP 轮询脚本，重活在 Web 进程；留个内存护栏防脚本自身失控
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,70 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>课代表 设置</title>
+<style>
+*{box-sizing:border-box}body{width:380px;margin:0;padding:14px;background:#f6f8fa;color:#172033;font:13px/1.5 system-ui,sans-serif}h1{font-size:16px;margin:0 0 12px}h2{font-size:14px;margin:0 0 8px}nav{display:flex;gap:6px;margin-bottom:12px}nav button{flex:1}button{min-height:34px;border:1px solid #dfe5eb;border-radius:7px;padding:6px 12px;background:white;color:#344559;cursor:pointer}button[aria-selected=true],button.primary{background:#eaf8ff;border-color:#009bd3;color:#007bab}button:disabled,input:disabled{cursor:not-allowed;opacity:.5}section{background:white;border:1px solid #e3e8ed;border-radius:10px;padding:12px;margin-bottom:8px}label{display:block;margin:8px 0;color:#425369}input:not([type=radio]):not([type=checkbox]):not([type=range]),textarea{font:inherit;width:100%;border:1px solid #d9e1e9;border-radius:6px;padding:8px;background:white}textarea{height:146px;resize:none}input[type=radio],input[type=checkbox]{accent-color:#009bd3}a{color:#0088be;text-decoration:none}.meta,.status{font-size:12px;color:#66778b;overflow-wrap:anywhere}.status{min-height:18px;margin-top:7px}.actions{display:flex;gap:8px;margin-top:10px}.mode-options{display:flex;gap:8px}.mode-option{flex:1;border:1px solid #e3e8ed;padding:8px;border-radius:7px}.mode-option:has(:checked){background:#eefaff;border-color:#009bd3}.hidden,[hidden]{display:none!important}.connection-region{position:relative}.connection-region[data-closed=true]{color:#85909e}.connection-tip{display:none;position:absolute;z-index:2;top:34px;left:8px;right:8px;background:#24364a;color:white;border-radius:7px;padding:10px;font-size:12px;box-shadow:0 4px 20px #0002;pointer-events:none}.connection-region[data-closed=true]:hover .connection-tip,.connection-region[data-closed=true]:focus-within .connection-tip{display:block}.trap{position:absolute;left:-10000px;width:1px;height:1px}fieldset{border:0;padding:0;margin:0;min-width:0}.links{display:flex;gap:14px;margin-top:14px}.compact-state{display:flex;justify-content:space-between;align-items:center}.count{float:right;color:#78889a;font-size:12px}
+summary{cursor:pointer}details{margin-top:9px}#beginConnect{margin-top:8px}
+html:not([data-theme=classic]) body{background:#f4f0e8;color:#2e2924}
+html:not([data-theme=classic]) section{border-color:#e3ddd2;box-shadow:0 2px 7px #63432910}
+html:not([data-theme=classic]) :is(h1,h2){color:#171411}
+html:not([data-theme=classic]) :is(label,.meta,.status){color:#706559}
+html:not([data-theme=classic]) :is(.mode-option:has(:checked),button[aria-selected=true]){border-color:#d4b78e;background:#f6ebd9;color:#6a4119}
+html:not([data-theme=classic]) button.primary{background:#3e4854;color:white;border-color:#3e4854}
+html:not([data-theme=classic]) button.primary:hover{background:#303842;border-color:#303842}
+html:not([data-theme=classic]) input{accent-color:#806039}
+html:not([data-theme=classic]) a{color:#3b5972;background:#eef3f7}
+html:not([data-theme=classic]) a:hover{background:#e2ecf4}
+
+.mode-option{margin:0;cursor:pointer}
+.section-head,.priority-row{display:flex;align-items:center;gap:8px}
+.section-head{justify-content:space-between;margin-bottom:8px}
+.section-head h2{margin:0}
+.section-head h2 label[for]{margin:0;color:inherit}
+.small-button,.priority-row button{min-height:26px;padding:2px 8px;font-size:12px}
+#panelBodyHeight{width:100%;margin:8px 0 2px}
+#panelBodyHeightValue{font-variant-numeric:tabular-nums}
+#tabPriority{list-style:none;padding:0;margin:8px 0 0;counter-reset:rank}
+.priority-row{counter-increment:rank;padding:4px 6px;border:1px solid #dedbd4;border-radius:6px;margin-top:4px;background:white}
+.priority-row::before{content:counter(rank);font-variant-numeric:tabular-nums;color:#675f56}
+.handle{order:-1;color:#837b70;cursor:grab}
+.priority-name{flex:1}
+.priority-dot{width:8px;height:8px;border-radius:50%;background:var(--classic)}
+html:not([data-theme=classic]) .priority-dot{background:var(--warm)}
+.priority-row.dragging{opacity:.55}
+.priority-row.drop-target{outline:2px solid #887357;outline-offset:-1px}
+#defaultModeStatus{margin:0}
+</style></head><body>
+<h1>课代表</h1>
+<nav role="tablist" aria-label="插件设置">
+  <button data-tab="appearance" role="tab" aria-selected="true">界面设置</button>
+  <button data-tab="account" role="tab" aria-selected="false">账号与功能</button>
+  <button data-tab="about" role="tab" aria-selected="false">关于</button>
+</nav>
+<main>
+<div data-pane="appearance">
+  <section><h2>面板默认显示</h2><div class="mode-options" role="radiogroup" aria-label="面板默认显示模式">
+    <label class="mode-option"><input type="radio" name="panelDefaultMode" value="expanded">默认展开</label>
+    <label class="mode-option"><input type="radio" name="panelDefaultMode" value="collapsed">默认收起</label>
+  </div></section>
+  <section><div class="section-head"><h2><label for="panelBodyHeight">面板默认高度</label></h2><button id="resetHeight" class="small-button">恢复默认</button></div>
+    <output id="panelBodyHeightValue" for="panelBodyHeight">460 px · 标准</output>
+    <input id="panelBodyHeight" type="range" min="240" max="800" step="10" value="460">
+  </section>
+  <section><h2>默认配色皮肤</h2><div class="mode-options" role="radiogroup" aria-label="默认配色皮肤">
+    <label class="mode-option"><input type="radio" name="panelTheme" value="warm-paper">暖纸阅读（默认）</label>
+    <label class="mode-option"><input type="radio" name="panelTheme" value="classic">经典粉蓝</label>
+  </div></section>
+  <section><div class="section-head"><h2>新视频默认页签</h2><button id="resetPriority" class="small-button">恢复默认顺序</button></div>
+    <div class="meta">拖动调整优先顺序；打开新视频时按从上到下顺序显示第一个已有内容的页签</div>
+    <ol id="tabPriority" aria-label="页签优先顺序">
+      <li class="priority-row" data-key="analysis" draggable="true" style="--warm:#a84a5e;--classic:#ef5b8d"><span class="handle" aria-hidden="true">⋮⋮</span><i class="priority-dot"></i><span class="priority-name">专题分析</span><button data-move="-1" aria-label="上移专题分析">↑</button><button data-move="1" aria-label="下移专题分析">↓</button></li>
+      <li class="priority-row" data-key="model" draggable="true" style="--warm:#a66a14;--classic:#f59f00"><span class="handle" aria-hidden="true">⋮⋮</span><i class="priority-dot"></i><span class="priority-name">全文梳理</span><button data-move="-1" aria-label="上移全文梳理">↑</button><button data-move="1" aria-label="下移全文梳理">↓</button></li>
+      <li class="priority-row" data-key="official" draggable="true" style="--warm:#636970;--classic:#64748b"><span class="handle" aria-hidden="true">⋮⋮</span><i class="priority-dot"></i><span class="priority-name">段落</span><button data-move="-1" aria-label="上移段落">↑</button><button data-move="1" aria-label="下移段落">↓</button></li>
+      <li class="priority-row" data-key="transcript" draggable="true" style="--warm:#2e6f8e;--classic:#009bd3"><span class="handle" aria-hidden="true">⋮⋮</span><i class="priority-dot"></i><span class="priority-name">字幕</span><button data-move="-1" aria-label="上移字幕">↑</button><button data-move="1" aria-label="下移字幕">↓</button></li>
+      <li class="priority-row" data-key="motion" draggable="true" style="--warm:#9c5221;--classic:#b45309"><span class="handle" aria-hidden="true">⋮⋮</span><i class="priority-dot"></i><span class="priority-name">重点动画</span><button data-move="-1" aria-label="上移重点动画">↑</button><button data-move="1" aria-label="下移重点动画">↓</button></li>
+    </ol>
+  </section>
+  <div id="defaultModeStatus" class="status" aria-live="polite"></div>
+</div>
+<div data-pane="account" hidden><section id="connectionRegion" class="connection-region" tabindex="0"><h2>插件连接</h2><div class="connection-tip" role="tooltip">目前尚未开放账号功能，但不注册账号也可以把您想要的分析上传到服务器</div><fieldset id="connectionFields" disabled><div id="loggedInView" class="compact-state hidden"><strong id="loginAccountText">已连接插件</strong><button id="logout">断开连接</button></div><div id="loginFormView"><div id="loginState" class="meta">正在检查账号开放状态…</div><button id="beginConnect" class="primary">一键前往网站连接（支持 30 天 / 长期有效）</button><details><summary>手动粘贴连接码（兜底）</summary><a data-site-path="/me?tab=account#plugin-connection" target="_blank" rel="noopener">到网站领取连接码</a><label>连接码<input id="serverAuthorizationCode" type="password" autocomplete="off" placeholder="粘贴网站领取的连接码"></label><button id="loginSave" class="primary">连接并保存</button></details></div></fieldset><div id="accountStatus" class="status" aria-live="polite"></div></section></div>
+<div data-pane="about" hidden><section><h2>关于课代表</h2><p>用于整理和解读 B 站知识视频的独立第三方工具。</p><p class="meta">插件版本：<strong id="versionText"></strong></p><p class="meta">固定服务器：<span id="serverUrlText"></span></p><button id="test">检测服务器状态</button><div id="apiStatus" class="status" aria-live="polite"></div><div class="links"><a data-site-path="/privacy.html" target="_blank" rel="noopener">隐私说明</a><a data-site-path="/support.html" target="_blank" rel="noopener">帮助与支持</a></div></section>
+<section><h2>给作者留言</h2><form id="feedbackForm"><label for="feedbackMessage">正文（必填）<span id="feedbackCount" class="count">0 / 500</span></label><textarea id="feedbackMessage" maxlength="500" required placeholder="遇到的问题或您的建议…"></textarea><label>联系方式（选填）<input id="feedbackContact" maxlength="100" placeholder="邮箱或微信，方便回复"></label><label id="feedbackVideoLabel" hidden><input id="feedbackVideo" type="checkbox">附带当前 B 站视频 <span id="feedbackVideoText"></span></label><label class="trap" aria-hidden="true">网站<input id="feedbackWebsite" tabindex="-1" autocomplete="off"></label><button id="feedbackSend" type="submit" class="primary">发送留言</button><div id="feedbackStatus" class="status" role="status" aria-live="polite"></div></form><a id="contactMail" class="meta" hidden>也可以直接发邮件</a></section></div>
+</main><script src="settings.js"></script><script src="site-links.js"></script><script src="options.js"></script></body></html>

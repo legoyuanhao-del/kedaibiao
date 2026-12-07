@@ -1,0 +1,26 @@
+{
+  "baseline": "1e82be9",
+  "core_renderers_match_production": "A通过10/16 production-files.json核20核心SHA一致，详情容器main有未上线差异",
+  "copies": [
+    {
+      "source": "web/src/utils/analysisRender.js",
+      "sha256": "9e6724ccfc048e3c4eb107f8a04717b911a04a9d8091e2491880b93505d37a24"
+    },
+    {
+      "source": "web/src/utils/analysisComponents.js",
+      "sha256": "67d753e5c2c55d5ef2537e67836c9e9598e76d9e0df6f42e6f71b1781b6d46a7"
+    },
+    {
+      "source": "web/src/utils/sha256.js",
+      "sha256": "bc7812ba3fd792b91dba19236cdf48fc33e7463d10d9416554d1d0c1e3c6d040"
+    },
+    {
+      "source": "web/src/components/MarkdownRenderer.vue",
+      "sha256": "3a777d7fc12f7b9910ac0a8e62252fff5c9988aa9aed4a4a4d5932b086730ca8"
+    },
+    {
+      "source": "web/public/icons.svg",
+      "sha256": "b45fa506195cfcdef406ba9f0c77b36ddc1a7c224040926ec70abc2fdea7b93a"
+    }
+  ]
+}

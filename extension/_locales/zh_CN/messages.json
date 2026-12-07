@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "课代表",
+    "description": "浏览器扩展菜单和商店列表中展示的产品名称。"
+  },
+  "extensionDescription": {
+    "message": "用于整理和解读 B 站知识视频的独立第三方工具。",
+    "description": "扩展的简短用途说明。"
+  }
+}

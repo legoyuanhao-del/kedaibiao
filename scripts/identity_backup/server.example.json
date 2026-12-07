@@ -1,0 +1,14 @@
+{
+  "backup_dir": "/path/to/private/identity-archives",
+  "container_engine": "/usr/bin/podman",
+  "container": "identity-postgres",
+  "container_user": "postgres",
+  "database_user": "identity",
+  "database": "identity",
+  "timezone": "Asia/Shanghai",
+  "keep_days": 7,
+  "max_bytes": 536870912,
+  "min_free_bytes": 1073741824,
+  "min_tables": 56,
+  "timeout_seconds": 600
+}

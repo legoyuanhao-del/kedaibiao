@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "updated_at": "2026-11-02",
+  "purpose": "只需旋转/缩放的模型先查公共或既有资产；找不到合适结构时再生成。",
+  "sources": [
+    {
+      "id": "khronos-gltf-sample-assets",
+      "name": "Khronos glTF Sample Assets",
+      "url": "https://github.com/KhronosGroup/glTF-Sample-Assets",
+      "formats": ["glb", "gltf"],
+      "license_policy": "per-model",
+      "notes": "官方 glTF 示例库；逐件读取模型目录中的许可，不把仓库许可当成全部模型许可。"
+    },
+    {
+      "id": "kenney",
+      "name": "Kenney Assets",
+      "url": "https://kenney.nl/assets",
+      "formats": ["varies-by-pack"],
+      "license_policy": "CC0",
+      "notes": "低多边形通用资产；仍以具体资产包内许可文件为准。"
+    },
+    {
+      "id": "quaternius",
+      "name": "Quaternius",
+      "url": "https://quaternius.com/",
+      "formats": ["gltf", "fbx", "obj"],
+      "license_policy": "per-pack-CC0",
+      "notes": "低多边形模型包；逐包确认 CC0 与下载内容。"
+    },
+    {
+      "id": "poly-haven",
+      "name": "Poly Haven",
+      "url": "https://polyhaven.com/assets",
+      "formats": ["gltf", "blend", "fbx"],
+      "license_policy": "CC0",
+      "notes": "写实模型、材质和环境；大模型先离线减面与压缩。"
+    },
+    {
+      "id": "smithsonian-3d",
+      "name": "Smithsonian 3D",
+      "url": "https://3d.si.edu/",
+      "formats": ["varies-by-object"],
+      "license_policy": "per-file",
+      "notes": "博物馆扫描；逐文件核对许可，通常需减面后才适合网页。"
+    }
+  ],
+  "assets": [
+    {
+      "id": "trex-skeleton-segmented",
+      "name": "霸王龙骨骼机制示意",
+      "path": "batch-20261102-01-81m/portable/articles/81/assets/trex-skeleton-segmented.glb",
+      "source_type": "generated-tripo",
+      "source_url": null,
+      "license": "Tripo API 服务输出，按调用方既有服务条款；非公共领域资产",
+      "triangles": 22996,
+      "parts": 67,
+      "bytes": 492784,
+      "operations": ["rotate", "scale", "part-visibility"],
+      "sha256": "52abeb79a9f8541158db1f4cbf9e20fc6f001699ce7012d685ce663e8d447a26",
+      "notes": "只需整体操作时可直接复用，不必重新生成或重新分割。"
+    },
+    {
+      "id": "sea-urchin-segmented",
+      "name": "海胆结构机制示意",
+      "path": "batch-20261101-02-85m/portable/articles/85/assets/sea-urchin-segmented.glb",
+      "source_type": "generated-tripo",
+      "source_url": null,
+      "license": "Tripo API 服务输出，按调用方既有服务条款；非公共领域资产",
+      "triangles": 17351,
+      "parts": 160,
+      "bytes": 475024,
+      "operations": ["rotate", "scale", "part-visibility"],
+      "sha256": "05d4c21e057eb2818401c9ee76e8f24ba7ef0a308292860cfa6d6a69dc4a23d1",
+      "notes": "已有本地模型，后续同题材优先复用，不重复生成。"
+    }
+  ]
+}

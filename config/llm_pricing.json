@@ -1,0 +1,12 @@
+{
+  "_说明": "LLM 计费口径配置（R1/E20）。产品方买的是预付套餐（token-plan）：消耗的是套餐额度而非按 token 现金计费。在调研线程确认口径前，billing_mode 保持 token_plan，报表只输出「额度消耗（token 数）」，不编造金额。若确认为按量计费，改 billing_mode=pay_as_you_go 并在 prices 填「厂商/模型」单价（元/百万 token）。",
+  "billing_mode": "token_plan",
+  "currency": "CNY",
+  "prices": {
+    "_示例（不生效，键名带下划线前缀会被忽略前先删掉本行再填）_": {
+      "input_per_mtok": 0.0,
+      "cached_input_per_mtok": 0.0,
+      "output_per_mtok": 0.0
+    }
+  }
+}

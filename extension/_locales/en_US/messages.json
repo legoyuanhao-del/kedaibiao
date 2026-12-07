@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "课代表",
+    "description": "Extension name shown in browser extension menus and store listings."
+  },
+  "extensionDescription": {
+    "message": "An independent third-party tool for organizing and interpreting knowledge videos on Bilibili.",
+    "description": "Short description of the extension's single purpose."
+  }
+}

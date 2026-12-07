@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>官方动画轻量自检</title>
+<style>html,body{margin:0;background:#fff;font:14px sans-serif}iframe{display:block;border:0}nav{height:30px;display:flex;align-items:center;gap:12px}button{font:inherit}#status{color:#475569}</style>
+<iframe id="player" title="现役隔离动画播放器" sandbox="allow-scripts allow-same-origin"></iframe>
+<nav><button id="next">下一步</button><button id="replay">重播</button><span id="status">正在初始化</span></nav>
+<script>
+const steps=__STEPS__,nonce='__TOKEN__',params=new URLSearchParams(location.search);
+const mode=params.get('mode')==='plugin'?'plugin':'full',theme=params.get('theme')==='dark'?'dark':'light';
+const width=mode==='plugin'?350:1120,height=mode==='plugin'?660:720;
+const frame=document.getElementById('player');frame.width=width;frame.height=height;
+const q=window.selfcheck={ready:false,errors:[],step:-1,held:false,holdReason:'none',t:0,theme:null,steps:steps.length};
+let nextRequest=0;
+window.measureScene=action=>new Promise((resolve,reject)=>{
+ const child=frame.contentWindow.frames[0],id=++nextRequest;
+ const timer=setTimeout(()=>{window.removeEventListener('message',reply);reject(Error('舞台探针超时'));},10000);
+ function reply(e){
+  if(e.source!==child||e.origin!=='null'||e.data?.selfcheckReply!==nonce||e.data.id!==id)return;
+  clearTimeout(timer);window.removeEventListener('message',reply);
+  if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value);
+ }
+ window.addEventListener('message',reply);
+ child.postMessage({selfcheckProbe:nonce,action,id},'*');
+});
+let configured=false,themeSent=false,started=false;
+const send=(cm,fields={})=>frame.contentWindow.postMessage({cm,nonce,...fields},location.origin);
+window.beginStep=index=>{q.step=-1;q.held=false;q.holdReason='none';send('step',{index})};
+addEventListener('message',event=>{
+ if(event.data?.selfcheckError===true&&event.data.token===nonce&&event.origin==='null'&&event.source===frame.contentWindow.frames[0]){q.errors.push(String(event.data.detail).slice(0,500));return;}
+ if(event.source!==frame.contentWindow||event.origin!==location.origin||event.data?.nonce!==nonce)return;
+ const d=event.data;
+ if(d.cm==='failure'){q.errors.push('player/runtime/resource/uncaught-error');document.getElementById('status').textContent='脚本或资源错误';return;}
+ if(d.cm==='ready'&&!configured){configured=true;send('viewport',{width,height});}
+ if(d.cm==='metadata'){
+  q.theme=d.theme;
+  if(!themeSent){themeSent=true;send('theme',{theme});}
+  else if(d.theme===theme&&!started){started=true;q.ready=true;window.beginStep(0);}
+ }
+ if(d.cm==='time')q.t=d.t;
+ if(d.cm==='stepState'){Object.assign(q,{step:d.step,held:d.held,holdReason:d.holdReason});document.getElementById('status').textContent=`第${d.step+1}/${steps.length}步 ${d.held?'末态':'播放中'} · ${theme}`;}
+});
+addEventListener('error',e=>q.errors.push(String(e.message||'host error')));
+addEventListener('unhandledrejection',e=>q.errors.push(String(e.reason)));
+document.getElementById('next').onclick=()=>window.beginStep(Math.min(steps.length-1,q.step+1));
+document.getElementById('replay').onclick=()=>window.beginStep(Math.max(0,q.step));
+frame.src='/api/motion-player/00000001-1111-4111-8111-111111111111#cmNonce='+nonce+'&cmLayout='+(mode==='plugin'?'portrait':'landscape')+'&cmMode='+mode;
+</script>

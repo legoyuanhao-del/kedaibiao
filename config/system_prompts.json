@@ -1,0 +1,25 @@
+{
+  "description": "系统级 Prompt 编辑器。仅 admin 可编辑；缺省回退代码默认常量。",
+  "prompts": {
+    "paragraph_summary_fallback": {
+      "label": "段落总结（LLM 兜底）",
+      "description": "B站官方摘要不可用时，LLM 兜底生成段落总结。",
+      "prompt": "",
+      "temperature": 0.2,
+      "model": ""
+    },
+    "transcript_consistency_audit": {
+      "label": "字幕归属三级复核",
+      "description": "机械检核无法确定时，按段落总结、前三分钟、全文逐级判断字幕是否属于当前视频。",
+      "prompt": "",
+      "temperature": 0,
+      "model": ""
+    },
+    "summary_fields": {
+      "label": "全文结构化速览",
+      "description": "只从全文提取分类与概览字段，不生成观点卡",
+      "prompt": "",
+      "temperature": 0.2
+    }
+  }
+}

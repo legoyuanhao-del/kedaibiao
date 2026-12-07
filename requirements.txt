@@ -1,0 +1,8 @@
+fastapi==0.115.6
+supertokens-python==0.31.3
+uvicorn[standard]==0.32.1
+httpx==0.28.1
+# C1 开放注册：应用级 SMTP 投递（mature_auth._SmtpDelivery）。
+# 本地 mailbox 不依赖此包；生产填 BLIH_SMTP_* 后必须已安装，否则运行时 ModuleNotFoundError。
+# 版本与 C5 PoC 基础镜像已带的 aiosmtplib 对齐，避免每次构建无意义降级。
+aiosmtplib==5.1.3

@@ -1,0 +1,1034 @@
+{
+  "created_at": "2026-10-16T16:51:56.958821+00:00",
+  "visual_reference": "视觉依据-资料梳理解读.png",
+  "top_order": [
+    "资料",
+    "梳理",
+    "解读"
+  ],
+  "default_tab": "解读",
+  "typography": {
+    "body": 14.5,
+    "label": 12,
+    "title": 18
+  },
+  "stage_order": [
+    "结构盘点",
+    "逐类型布局矩阵与样本",
+    "独立HTML组件",
+    "组合阅读",
+    "实际浏览器核验"
+  ],
+  "items": [
+    {
+      "id": "insight_card",
+      "group": "canonical",
+      "label": "核心洞见",
+      "short": "单条重点句配紧随解释/条件",
+      "long": "多条沿纵向排列，解释与条件保持同组",
+      "narrow_320": "重点句14.5、解释14.5，边距12",
+      "relation_preserved": "主张先于解释，条件显式具名",
+      "source_constraints": "单列原文强调，适用条件紧随；长statement完整换行而非截断",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "statement"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "conditions",
+          "explanation",
+          "statement"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-198-structure-components-3；long：synthetic · analysis-352-structure-components-8",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "causal_chain",
+      "group": "canonical",
+      "label": "因果链",
+      "short": "纵向编号因果环，起因/机制/结果具名",
+      "long": "完整展开全部环，逐环边界与相邻连接保留",
+      "narrow_320": "每环字段上下排，固定标签不挤正文",
+      "relation_preserved": "因果方向、环序、机制和条件不丢",
+      "source_constraints": "每环纵向起因/机制/结果，环间保持有向箭头和连接说明；嵌套承接该环，不把箭头误当装饰",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "label",
+          "input_or_cause",
+          "mechanism",
+          "result"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "conditions",
+          "input_or_cause",
+          "label",
+          "mechanism",
+          "result"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-515-structure-components-1；long：synthetic · analysis-444-structure-components-17",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "timeline",
+      "group": "canonical",
+      "label": "时间线",
+      "short": "时间/阶段＋标题＋正文纵向时间线",
+      "long": "全部时间点可顺序阅读，背景/转折/影响贴随事件",
+      "narrow_320": "轨道只占12px，事件用剩余宽度",
+      "relation_preserved": "时间、顺序、事件从属",
+      "source_constraints": "时间/阶段与事件同组单列，持续可见顺序标识，不能按文字长短重排",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "time_or_stage",
+          "title",
+          "description"
+        ],
+        "referenced_item_fields": [
+          "background",
+          "children",
+          "description",
+          "impact",
+          "time_or_stage",
+          "title",
+          "turning_point"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-449-structure-components-0；long：synthetic · analysis-544-structure-components-5",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "process_steps",
+      "group": "canonical",
+      "label": "步骤流程",
+      "short": "编号轨道＋步骤标题/动作",
+      "long": "多步完整展示，目标/产出/注意保在步骤内",
+      "narrow_320": "编号占24px，正文完整换行",
+      "relation_preserved": "编号、动作与从属",
+      "source_constraints": "编号固定窄栏，动作与从属信息主栏完整显示，长数组保持编号、子内容不外移",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "step_no",
+          "title",
+          "action"
+        ],
+        "referenced_item_fields": [
+          "action",
+          "cautions",
+          "children",
+          "goal",
+          "result",
+          "step_no",
+          "title"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-330-structure-components-1；long：synthetic · analysis-471-structure-components-0",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "attribute_matrix",
+      "group": "canonical",
+      "label": "属性矩阵",
+      "short": "默认按字段对照，各字段下列全部对象",
+      "long": "字段对照/原表两种视图切换；原表只在组件内横滚",
+      "narrow_320": "默认字段分组完整堆叠，原表有明确横滑提示",
+      "relation_preserved": "对象与同一字段一一对应，任何列和对象都不丢",
+      "source_constraints": "可横向局部浏览并留对象/字段身份，或按对象纵排每字段带标签；任何方式不可丢列/隐去长值",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "object_name",
+          "attributes"
+        ],
+        "referenced_item_fields": [
+          "attributes",
+          "children",
+          "object_name"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-444-structure-components-8；long：synthetic · analysis-470-structure-components-0",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "role_relation",
+      "group": "canonical",
+      "label": "角色职责",
+      "short": "每角色具名，职责与关系紧邻",
+      "long": "所有角色完整展开；关系逐条具名目标与动作",
+      "narrow_320": "角色标题换行，输入/输出/关系独立行",
+      "relation_preserved": "角色、动作、目标指向",
+      "source_constraints": "每角色一组，关系目标与动作同句或清晰箭头标出，不能只剩角色孤卡",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "role_name",
+          "function"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "function",
+          "identity",
+          "inputs",
+          "outputs",
+          "relations",
+          "role_name"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-272-structure-components-0；long：synthetic · analysis-306-structure-components-0",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "evidence_check",
+      "group": "canonical",
+      "label": "证据分级",
+      "short": "论断＋文字状态＋解释/来源同组",
+      "long": "全证据逐条读；局限/依据明确标记",
+      "narrow_320": "状态在顶部，不占窄正文侧栏",
+      "relation_preserved": "论断、状态/等级、依据、局限不拆散",
+      "source_constraints": "等级与论断同卡；依据和局限带明确标签，长证据全文可达，未知等级不能伪装已确证",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "claim",
+          "status",
+          "explanation"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "claim",
+          "evidence",
+          "explanation",
+          "limitations",
+          "source",
+          "status"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-447-structure-components-3；long：synthetic · analysis-290-structure-components-5",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "paired_cards",
+      "group": "canonical",
+      "label": "对照",
+      "short": "每对先标对照关系，随后A/B具名内容",
+      "long": "一对内A/B上下相邻，关系独立可读，不拆成无名长列表",
+      "narrow_320": "双对象不硬塞左右窄栏，保对象标签",
+      "relation_preserved": "两个对象与关系保持同组",
+      "source_constraints": "手机纵排左对象→关系→右对象，重复对象标签保持对应；不混成无名散段",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "left_label",
+          "left_content",
+          "right_label",
+          "right_content",
+          "relation"
+        ],
+        "referenced_item_fields": [
+          "children",
+          "left_content",
+          "left_label",
+          "relation",
+          "right_content",
+          "right_label"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-444-structure-components-3；long：synthetic · analysis-319-structure-components-0",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "concept_collection",
+      "group": "canonical",
+      "label": "关键概念",
+      "short": "概念按钮组＋当前概念定义区",
+      "long": "标签换行，可逐个点开完整定义/来源；加载/未沉淀状态分开",
+      "narrow_320": "按钮自动换行，面板不横溢",
+      "relation_preserved": "概念名、别名、定义/来源和当前状态",
+      "source_constraints": "概念按钮可换行，展开面板完整定义/来源，加载/已入库/未入库三状态保持；正文末尾附录不混入叙事",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "canonical_name",
+          "context",
+          "importance_reason"
+        ],
+        "referenced_item_fields": [
+          "aliases",
+          "canonical_name",
+          "concept_id"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-510-structure-components-2；long：synthetic · analysis-289-structure-components-7",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "generic_progression",
+      "group": "canonical",
+      "label": "递进",
+      "short": "短节点也纵向有序，每级标题与内容",
+      "long": "各层完整展示，不把长内容放横向窄列",
+      "narrow_320": "层级轨道不挤窄正文",
+      "relation_preserved": "前后递进顺序",
+      "source_constraints": "手机纵向节点与向下箭头，不按自动等宽缩成极窄列；短/长compact分支均保顺序",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "title",
+          "content"
+        ],
+        "referenced_item_fields": [
+          "content",
+          "title"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-515-structure-components-2；long：synthetic · analysis-410-structure-components-0",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "generic_parallel",
+      "group": "canonical",
+      "label": "并列展开",
+      "short": "各对象统一具名字段布局，清楚同级",
+      "long": "按对象完整展开所有fields，缺值留空不补编",
+      "narrow_320": "对象/字段各一行，长标签换行",
+      "relation_preserved": "对象与字段归属，同级关系",
+      "source_constraints": "逐对象单列具名字段，保持同字段可对照，短compact也不能丢标签或把多对象内容串接",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "object_name",
+          "fields"
+        ],
+        "referenced_item_fields": [
+          "fields",
+          "object_name"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-282-structure-components-0；long：synthetic · analysis-478-structure-components-12",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "generic_contrast",
+      "group": "canonical",
+      "label": "对照",
+      "short": "逐对明确左/右对象与关系",
+      "long": "同字段/关系同组，完整呈现两侧内容",
+      "narrow_320": "窄屏上下配对，保A/B色和具名标签",
+      "relation_preserved": "对象与关系，不只对比颜色",
+      "source_constraints": "手机纵排并清楚注明左右对象/共同字段；换行不割裂配对关系，长relation全文可达",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "left_label",
+          "left_content",
+          "right_label",
+          "right_content",
+          "relation"
+        ],
+        "referenced_item_fields": [
+          "left_content",
+          "left_label",
+          "relation",
+          "right_content",
+          "right_label"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-394-structure-components-1；long：synthetic · analysis-464-structure-components-2",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "stock_holdings_summary",
+      "group": "canonical",
+      "label": "股票与投资建议",
+      "short": "资产名/持仓状态，代码/板块/逻辑与估值/本期操作/预期风险五项",
+      "long": "多资产完整纵向；逻辑与估值/本期操作/预期风险具名",
+      "narrow_320": "身份长名换行，代码可断，不丢任一字段",
+      "relation_preserved": "原作者持仓状态与非持仓建议分开，不改写原文",
+      "source_constraints": "每资产单列具名字段，持仓/非持仓/未说明状态不靠颜色，保留代码；外层样式依赖需显式带入",
+      "source_fields": {
+        "root": [
+          "type",
+          "component_id?",
+          "title?",
+          "intro_markdown?",
+          "items[]",
+          "fallback_markdown?",
+          "source_refs[{ref,label?}]?",
+          "anchor?",
+          "coverage?",
+          "columns[]? (matrix only)"
+        ],
+        "required_item_fields": [
+          "stock_name",
+          "stock_code",
+          "sector",
+          "investment_logic",
+          "period_change",
+          "outlook_risk"
+        ],
+        "referenced_item_fields": [
+          "position_status",
+          "stock_code",
+          "stock_name"
+        ]
+      },
+      "sample_status": "short：synthetic · analysis-479-structure-components-8；long：synthetic · analysis-422-structure-components-11",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.logic-ring",
+      "group": "legacy",
+      "label": "旧论证环（独立/嵌套）",
+      "short": "环标题＋主张/机制/证据/性质四个具名段纵排",
+      "long": "多环沿原文顺序，性质中推测/待验保文字状态，每环全部四段可达",
+      "narrow_320": "标签在正文上方12px；环之间连接留方向；嵌在观点下时等宽不再加层层padding",
+      "relation_preserved": "环序、主张→机制→证据及性质限定，不能当无名引用",
+      "sample_status": "short：structure · structure-legacy.logic-ring-short；long：structure · structure-legacy.logic-ring-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.viewpoint-support",
+      "group": "legacy",
+      "label": "观点+支撑带",
+      "short": "顶部核心观点引用；下接支撑依据/数据例子/风险待核验三个具名区",
+      "long": "长访谈内容仍按同一观点归组，三个区都保留原文；风险用文字不只颜色",
+      "narrow_320": "观点满宽；三band逐区上下排，区名12px、正文14.5px",
+      "relation_preserved": "一句主张对应同组支撑/数据/风险，不能拆成独立无归属卡",
+      "sample_status": "short：structure · structure-legacy.viewpoint-support-short；long：synthetic_excerpt · branch-legacy.viewpoint-support-analysis-488-2133-6874",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.viewpoint-chain",
+      "group": "legacy",
+      "label": "父观点+子论证链",
+      "short": "父观点在上，其下明示论证环区域",
+      "long": "父观点及其bands先读，子论证链按环序接下；长环可折叠但完整可达",
+      "narrow_320": "父子共用阅读宽度，子区只加1条归属线与父标签，不逐级缩窄",
+      "relation_preserved": "父主张与支撑链归属、各环方向和四段标签",
+      "sample_status": "short：structure · structure-legacy.viewpoint-chain-short；long：structure · structure-legacy.viewpoint-chain-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.interview-light",
+      "group": "legacy",
+      "label": "轻量访谈观点块",
+      "short": "每个访谈论点作为一个组：观点引用＋支撑/数据/风险",
+      "long": "每个组保原文分组，长区正常换行；完整显示全部观点组",
+      "narrow_320": "组间用间距区分，三种band不横排，长标签换行",
+      "relation_preserved": "访谈观点与它的支撑/数据/风险对应；与full共用主体，仅触发和kicker不同",
+      "sample_status": "short：structure · structure-legacy.interview-light-short；long：structure · structure-legacy.interview-light-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.interview-full",
+      "group": "legacy",
+      "label": "完整访谈观点块",
+      "short": "与light同一手机版论点/三band布局，保原有“观点块”kicker",
+      "long": "多块纵向完整展示；每块claim与三band紧邻",
+      "narrow_320": "kicker12px，claim14.5px稍粗，band12px标签／14.5px正文",
+      "relation_preserved": "共享访谈布局，区别为完整解析入口与原有kicker，未将两者冒充新组件",
+      "sample_status": "short：structure · structure-legacy.interview-full-short；long：structure · structure-legacy.interview-full-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.steps-marker",
+      "group": "legacy",
+      "label": "旧编号步骤卡",
+      "short": "【步骤】标记解析后用编号轨道＋标题＋动作正文",
+      "long": "全部步骤完整按原序；每一步正文内列表/代码仍局部处理",
+      "narrow_320": "编号占24px、正文min-width:0，行内长英文断行",
+      "relation_preserved": "与numbered共用steps布局；触发为显式步骤标记，编号和从属不丢",
+      "sample_status": "short：structure · structure-legacy.steps-marker-short；long：structure · structure-legacy.steps-marker-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.steps-numbered",
+      "group": "legacy",
+      "label": "旧粗体编号步骤列表",
+      "short": "粗体编号列表解析到同一编号轨道布局",
+      "long": "长编号步骤保标题及其后续多段正文，不只截第一行",
+      "narrow_320": "轨道外不多套卡，长标题17px换行",
+      "relation_preserved": "与marker共用steps布局；触发为原有粗体编号列表，不改列表顺序",
+      "sample_status": "short：structure · structure-legacy.steps-numbered-short；long：structure · structure-legacy.steps-numbered-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.timeline",
+      "group": "legacy",
+      "label": "旧阶段时间轴",
+      "short": "阶段标记／括号日期放顶部，标题正文紧随，同一纵轨",
+      "long": "多阶段完整顺序，括号元信息仍贴本阶段，不变成无序卡组",
+      "narrow_320": "轨道仅12px，时间可换行不挤正文",
+      "relation_preserved": "阶段顺序、时间/括号元信息与事件归属",
+      "sample_status": "short：structure · structure-legacy.timeline-short；long：structure · structure-legacy.timeline-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.fact-check",
+      "group": "legacy",
+      "label": "作者说法/公开事实对照",
+      "short": "一条核查内两区：原表第一列作者说法、第二列公开事实，按原header具名",
+      "long": "每行两区上下相邻，中间分隔但同边框；长说法不把事实推到别组",
+      "narrow_320": "双区各占全宽，区名12px，正文14.5px，原表同一行绑定不拆",
+      "relation_preserved": "说法与事实逐条对应，保原列名和差别，不被generic卡吞掉",
+      "sample_status": "short：structure · structure-legacy.fact-check-short；long：structure · structure-legacy.fact-check-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.asset-grid",
+      "group": "legacy",
+      "label": "旧表格转资产卡",
+      "short": "资产名／代码为身份行，其余原表每一列按header具名显示",
+      "long": "多资产逐个完整；长投资逻辑与风险各自完整，不删未知字段",
+      "narrow_320": "单资产满宽、字段标签在上；代码可断行；不沿用minmax280内层窄列",
+      "relation_preserved": "身份与全部具名字段，不能暗示新投资建议",
+      "sample_status": "short：structure · structure-legacy.asset-grid-short；long：structure · structure-legacy.asset-grid-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.evidence-grid",
+      "group": "legacy",
+      "label": "旧证据卡网格",
+      "short": "每条论断顶部＋文字等级，下面来源/核验/可信度原字段",
+      "long": "多证据在手机改一列，每条等级和原依据贴同组",
+      "narrow_320": "等级与论断上下排，不占两侧固定窄栏",
+      "relation_preserved": "与rows共用论断/等级/依据语义，grid触发仍按原列头规则",
+      "sample_status": "short：structure · structure-legacy.evidence-grid-short；long：structure · structure-legacy.evidence-grid-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.evidence-rows",
+      "group": "legacy",
+      "label": "旧证据行列表",
+      "short": "论断行＋等级状态，其下来源/证据/可信度具名段",
+      "long": "原多行逐条完整展开，可信度推断理由不能被badge替代",
+      "narrow_320": "每行改独立满宽证据组，长来源折行",
+      "relation_preserved": "与grid字段一致，区别仅原布局变体；论断、级别、依据不跨条",
+      "sample_status": "short：structure · structure-legacy.evidence-rows-short；long：structure · structure-legacy.evidence-rows-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.glossary",
+      "group": "legacy",
+      "label": "旧正向术语释义折叠",
+      "short": "术语为原生details标题，展开定义及全部剩余列",
+      "long": "多术语独立收展，长定义全部可读；首项可默认开以示可点",
+      "narrow_320": "术语/解释均全宽，长术语换行，不挤成窄左列",
+      "relation_preserved": "正向列头“术语→定义”映射同一词典布局；原列数据不丢",
+      "sample_status": "short：structure · structure-legacy.glossary-short；long：structure · structure-legacy.glossary-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.glossary-rev",
+      "group": "legacy",
+      "label": "旧反向释义术语折叠",
+      "short": "反向输入先按原解析器还原术语/定义，再用同一details词典",
+      "long": "不因定义在原第一列就把定义当术语，所有剩余字段保留",
+      "narrow_320": "与正向同布局、触发差异在原表列顺序",
+      "relation_preserved": "明示正反共用排版，不复制卡凑类型；术语和定义角色不倒置",
+      "sample_status": "short：structure · structure-legacy.glossary-rev-short；long：structure · structure-legacy.glossary-rev-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.section-h2",
+      "group": "legacy",
+      "label": "旧一级章节卡",
+      "short": "一级章节独立标题18px＋原文/子结构，顶部分隔留白",
+      "long": "长章节可折叠内容，章节锚点仍可达；标题为空体只显示标题不造正文",
+      "narrow_320": "不嵌大型边框卡减少空间，标题行留折叠点击区域",
+      "relation_preserved": "章节顺序、标题层级、锚点与所属内容",
+      "sample_status": "short：synthetic_excerpt · branch-legacy.section-h2-analysis-549-3868-3878；long：synthetic_excerpt · branch-legacy.section-h2-analysis-488-2133-6874",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.section-h3-h4",
+      "group": "legacy",
+      "label": "旧小节单元",
+      "short": "小节标题17/16px＋对应正文，与h2层级区别",
+      "long": "长小节自然流动；空小节只留标题，子小节不可误被截走",
+      "narrow_320": "层级用字重/间距，不用重复缩进",
+      "relation_preserved": "h3/h4与父章节从属，标题不升格成泛卡标题",
+      "sample_status": "short：structure · structure-legacy.section-h3-h4-short；long：structure · structure-legacy.section-h3-h4-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.markdown-table",
+      "group": "legacy",
+      "label": "旧普通表格原样降级",
+      "short": "未命中特化表格时保原列头原始表，在组件内局部横滑",
+      "long": "多列/长字段完整保留；可打开完整表视图，不能省略尾列",
+      "narrow_320": "表本身允许scrollWidth>clientWidth，页面整体不能溢出；明确横滑说明",
+      "relation_preserved": "与base.table共享通用表布局；触发是旧表分类无特化命中",
+      "sample_status": "short：synthetic_excerpt · branch-legacy.markdown-table-analysis-331-1849-2010；long：synthetic_excerpt · branch-legacy.markdown-table-analysis-317-4045-4973",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "legacy.finance-inline",
+      "group": "legacy",
+      "label": "旧涨跌金融行内色",
+      "short": "原涨跌词保留，原有涨跌色仅作辅助",
+      "long": "长金融正文仍普通段落，不变成资产建议卡",
+      "narrow_320": "14.5px段落行高1.85，红绿外仍读得出“上涨/下跌”等文字",
+      "relation_preserved": "涨跌语义在原词，不能只靠颜色；不添加建议或补写财务事实",
+      "sample_status": "short：structure · structure-legacy.finance-inline-short；long：synthetic_excerpt · branch-legacy.finance-inline-analysis-462-3212-6406",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.paragraph",
+      "group": "base",
+      "label": "普通段落/长英文/连续URL",
+      "short": "14.5px/1.85行高，段距12",
+      "long": "长英文/连续URL anywhere换行，正文不截断",
+      "narrow_320": "14.5px/1.85，长英文/URL anywhere断行，中文自然换行，不缩成10px",
+      "relation_preserved": "长英文/连续URL anywhere换行，正文不截断",
+      "sample_status": "short：synthetic_excerpt · branch-base.paragraph-analysis-518-3685-3690；long：synthetic_excerpt · branch-base.paragraph-analysis-488-2133-6874",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.heading",
+      "group": "base",
+      "label": "标题h1-h5与h6降级",
+      "short": "h1/h2 18px，h3/h4 16–17px，段落层级明确",
+      "long": "标题真实层级/锚点/折叠全保留，不强截章节名",
+      "narrow_320": "h1/h2 18、h3/h4 17/16；标题换行与折叠控件同排但正文宽度不受挤",
+      "relation_preserved": "标题真实层级/锚点/折叠全保留，不强截章节名",
+      "sample_status": "short：structure · structure-base.heading-short；long：structure · structure-base.heading-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.table",
+      "group": "base",
+      "label": "Markdown普通表格",
+      "short": "原表置独立overflow容器、标题与列名不丢",
+      "long": "局部横滑+全部列可达，页面本体不横滑",
+      "narrow_320": "表模块overflow-x:auto，列头/首列可辨；完整表最小宽度可超过320但只在模块内滑",
+      "relation_preserved": "局部横滑+全部列可达，页面本体不横滑",
+      "sample_status": "short：synthetic_excerpt · branch-base.table-analysis-331-1849-2010；long：synthetic_excerpt · branch-base.table-analysis-478-1235-2917",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.lists",
+      "group": "base",
+      "label": "有序/无序列表",
+      "short": "保编号与bullet，长行从属于本项",
+      "long": "最多12px层次缩进，深嵌套改父级面包屑/归属说明",
+      "narrow_320": "编号保留，正文余宽minmax(0,1fr)；深层只用一档缩进＋父项标记",
+      "relation_preserved": "最多12px层次缩进，深嵌套改父级面包屑/归属说明",
+      "sample_status": "short：synthetic_excerpt · branch-base.lists-analysis-444-5288-5323；long：synthetic_excerpt · branch-base.lists-analysis-488-2133-6874",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.quote",
+      "group": "base",
+      "label": "Markdown引用",
+      "short": "引用左侧细线，来源/引文完整",
+      "long": "长引用正常换行，不以高度隐藏尾部",
+      "narrow_320": "左边界只占3px，内部padding-left10；引文与出处完整换行",
+      "relation_preserved": "长引用正常换行，不以高度隐藏尾部",
+      "sample_status": "short：synthetic_excerpt · branch-base.quote-analysis-257-1183-1200；long：synthetic_excerpt · branch-base.quote-analysis-478-4120-5949",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.code",
+      "group": "base",
+      "label": "围栏代码/行内code",
+      "short": "围栏代码用等宽14px且局部横滑，行内code可换行",
+      "long": "完整代码可达，保空格/换行不当HTML执行",
+      "narrow_320": "代码14px等宽保原空格，pre独立横滑；行内code软换行，不撑宽页面",
+      "relation_preserved": "完整代码可达，保空格/换行不当HTML执行",
+      "sample_status": "short：structure · structure-base.code-short；long：structure · structure-base.code-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.inline",
+      "group": "base",
+      "label": "粗体/斜体/行内金句/分隔线",
+      "short": "粗体/斜体/金句/分隔线作为正文局部语义",
+      "long": "不扩大为所有内容的泛卡，不虚构强调词",
+      "narrow_320": "强调在行内不加外层卡，金句保完整片段，分隔线只分段",
+      "relation_preserved": "不扩大为所有内容的泛卡，不虚构强调词",
+      "sample_status": "short：synthetic_excerpt · branch-base.inline-analysis-518-10267-10277；long：synthetic_excerpt · branch-base.inline-analysis-488-2133-6874",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.timestamp",
+      "group": "base",
+      "label": "时间定位控件",
+      "short": "时间作为可点文字控件，点击到资料字幕相应时间",
+      "long": "保时间与原文关系，可返回原阅读位置",
+      "narrow_320": "时间按钮12px、点击区域不遮正文；目标行scroll-margin避开小导航",
+      "relation_preserved": "保时间与原文关系，可返回原阅读位置",
+      "sample_status": "short：synthetic_excerpt · layout-base.timestamp-short-363；long：synthetic · layout-base.timestamp-long-228",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.link-fallback",
+      "group": "base",
+      "label": "Markdown链接与原始HTML降级",
+      "short": "保现有链接/原始HTML降级文字，长URL换行",
+      "long": "显式来源文本完整，不把原始HTML执行",
+      "narrow_320": "URL/HTML降级为可读文本且anywhere换行；危险HTML不执行",
+      "relation_preserved": "显式来源文本完整，不把原始HTML执行",
+      "sample_status": "short：structure · structure-base.link-fallback-short；long：structure · structure-base.link-fallback-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.media-fallback",
+      "group": "base",
+      "label": "Markdown图片/音视频不支持",
+      "short": "不支持媒体保留原文字/链接降级，别造头图",
+      "long": "没有真实媒体资产明确标来源缺口",
+      "narrow_320": "保原降级语法/来源文字，不画假的媒体框或凭空补图",
+      "relation_preserved": "没有真实媒体资产明确标来源缺口",
+      "sample_status": "short：structure · structure-base.media-fallback-short；long：structure · structure-base.media-fallback-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.summary-image",
+      "group": "base",
+      "label": "逻辑图产物图片",
+      "short": "真实已保存图如可取则contain+查看大图",
+      "long": "无本地可验证图时显式结构/缺失态，不用假图冒充产物",
+      "narrow_320": "有可验证真图则width100% object-fit:contain＋查看大图；缺图不冒充",
+      "relation_preserved": "无本地可验证图时显式结构/缺失态，不用假图冒充产物",
+      "sample_status": "真实产物两库/允许资产目录未发现；短长两张明确结构SVG，不冒充真实生成产物",
+      "html_stage": "原图按宽适配＋查看原图；真实无产物状态另如实报告"
+    },
+    {
+      "id": "base.transcript",
+      "group": "base",
+      "label": "分段字幕/纯文本字幕/合并分P分隔",
+      "short": "时间窄列+字幕正文，当前行状态清楚",
+      "long": "长字幕原行可达，合并P分隔不丢，纯文本单列",
+      "narrow_320": "时间44px＋minmax(0,1fr)正文14.5px；原P分隔满宽；纯文本不硬造时间",
+      "relation_preserved": "长字幕原行可达，合并P分隔不丢，纯文本单列",
+      "sample_status": "short：synthetic_excerpt · layout-base.transcript-short-463；long：synthetic_excerpt · layout-base.transcript-long-416",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.summary-seven",
+      "group": "base",
+      "label": "全文梳理七组要点速览",
+      "short": "主题/背景/视频结构/逻辑来源/核心论点/例子细节/视频关键论点七组独立details",
+      "long": "空组明确暂无、对象/数组/多行按现行fieldLines规则保留",
+      "narrow_320": "七组标题13px/body14.5px；只保一层details壳，数组/对象逐行，不压成窄表",
+      "relation_preserved": "空组明确暂无、对象/数组/多行按现行fieldLines规则保留",
+      "sample_status": "short：synthetic · summaries-85-formal_summary-；long：synthetic · summaries-422-formal_summary-",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.paragraph-outline",
+      "group": "base",
+      "label": "分段概要新合同与旧摘要",
+      "short": "总体概要与时间章节区分来源，时间可点",
+      "long": "多级章节从属保留，缺outline不冒称已有分段",
+      "narrow_320": "时间44px＋章节正文；章节/小节用字重与间距归属，不重复缩进",
+      "relation_preserved": "总体概要与分段概要分别显示来源；短例第1章、长例完整9章；各时间点、章节与part_outline从属不丢，原摘要全文显式展开可达",
+      "sample_status": "short：synthetic_excerpt · layout-base.paragraph-outline-short-363；long：synthetic · layout-base.paragraph-outline-long-228",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.overview-cards",
+      "group": "base",
+      "label": "当前概览四入口预览",
+      "short": "只列现役盘点，不加入新阅读导航",
+      "long": "本轮明确不呈现概览，去向为资料/梳理/解读",
+      "narrow_320": "本轮新阅读明确不呈现概览；只在展厅范围说明列出现役分支及排除原因",
+      "relation_preserved": "本轮明确不呈现概览，去向为资料/梳理/解读",
+      "sample_status": "short：明确排除 · 用户明确去掉概览；long：明确排除 · 用户明确去掉概览",
+      "html_stage": "已落实独立case.html与目录；概览按用户要求仅保盘点说明"
+    },
+    {
+      "id": "base.opinion-reading",
+      "group": "base",
+      "label": "观点卡/旧资料卡/论证环",
+      "short": "按实际公共/历史阅读门槛展示观点、引用、论证与标签",
+      "long": "仅阅读已有文本，操作不变成生成/PK承诺",
+      "narrow_320": "观点正文满宽，引用/来源/时间同组；标签可换行，敏感用户信息不导出",
+      "relation_preserved": "真子2961与公开父2957明确从属，按同父次序4/4标识；保议题/对象/立场/框架、机制、证据、性质与原作者视频来源，不将子环当独立观点",
+      "sample_status": "short：synthetic · knowledge-point-2961-short；long：synthetic · knowledge-point-4899-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "base.content-review",
+      "group": "base",
+      "label": "详情末尾内容核查提示",
+      "short": "1项核查：issue类型及材料来源在头部，同一项内分析相关表述/原始材料上下配对；保章节名与时间入口",
+      "long": "6种issue_type＋未知类型共7项，完整中性说明逐项保留；0票A/B/C显示为只读禁用，不伪装登录投票",
+      "narrow_320": "配对两区各占全宽；标签12px，长引用14.5px完整换行；时间按钮可达；不出现后台控制",
+      "relation_preserved": "分析句/材料句同项配对，issue_type、材料来源、时间与中性note不丢；正式总结仅作防漏索引、非一手来源的限定保留",
+      "sample_status": "short：structure · structure-base.content-review-short；long：structure · structure-base.content-review-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "content_json.missing_or_invalid",
+      "group": "dispatcher",
+      "label": "content_json.missing_or_invalid",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-content_json.missing_or_invalid-short；long：structure · structure-content_json.missing_or_invalid-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "markdown.empty",
+      "group": "dispatcher",
+      "label": "markdown.empty",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-markdown.empty-short；long：structure · structure-markdown.empty-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "hash.stale",
+      "group": "dispatcher",
+      "label": "hash.stale",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-hash.stale-short；long：structure · structure-hash.stale-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "quotes.only",
+      "group": "dispatcher",
+      "label": "quotes.only",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-quotes.only-short；long：structure · structure-quotes.only-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "tail.fixed",
+      "group": "dispatcher",
+      "label": "tail.fixed",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-tail.fixed-short；long：structure · structure-tail.fixed-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "coverage.valid",
+      "group": "dispatcher",
+      "label": "coverage.valid",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-coverage.valid-short；long：structure · structure-coverage.valid-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "coverage.conflict",
+      "group": "dispatcher",
+      "label": "coverage.conflict",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-coverage.conflict-short；long：structure · structure-coverage.conflict-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "coverage.full_pipeline.hide",
+      "group": "dispatcher",
+      "label": "coverage.full_pipeline.hide",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-coverage.full_pipeline.hide-short；long：structure · structure-coverage.full_pipeline.hide-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "anchor.resolve",
+      "group": "dispatcher",
+      "label": "anchor.resolve",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-anchor.resolve-short；long：structure · structure-anchor.resolve-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "anchor.unresolved",
+      "group": "dispatcher",
+      "label": "anchor.unresolved",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-anchor.unresolved-short；long：structure · structure-anchor.unresolved-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "card.unknown_or_invalid",
+      "group": "dispatcher",
+      "label": "card.unknown_or_invalid",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-card.unknown_or_invalid-short；long：structure · structure-card.unknown_or_invalid-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    },
+    {
+      "id": "nested.dynamic",
+      "group": "dispatcher",
+      "label": "nested.dynamic",
+      "short": "用最小明确结构例证明该分支输出，不改变源数据规则",
+      "long": "全段原文、被替代范围、tail与unresolved均可达且不复读",
+      "narrow_320": "锚点跳转避开固定小导航；无覆盖/未知组件原文fallback完整可读",
+      "relation_preserved": "组件落点、来源与正文先后保持，不能把未定位卡吞掉或重复补写",
+      "sample_status": "short：structure · structure-nested.dynamic-short；long：structure · structure-nested.dynamic-long",
+      "html_stage": "已落实独立case.html；组合阅读复用同一渲染与手机CSS"
+    }
+  ]
+}

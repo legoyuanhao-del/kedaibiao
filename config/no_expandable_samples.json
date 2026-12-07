@@ -1,0 +1,4 @@
+{
+  "_comment": "人工确认过 typed_extraction_status='no_expandable' 的视频 id 列表，供 healthcheck 做空卡样例。列表为空或全部失效时 healthcheck 会 SKIP 该样例，不 FAIL。",
+  "video_ids": []
+}

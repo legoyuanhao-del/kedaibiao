@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      let theme = 'warm-paper'
+      try {
+        const saved = localStorage.getItem('kedaibiao.theme')
+        if (saved === 'classic') theme = saved
+        else if (saved !== theme) localStorage.setItem('kedaibiao.theme', theme)
+      } catch {}
+      document.documentElement.dataset.theme = theme
+    </script>
+    <style>html[data-theme="warm-paper"]:has(#app:empty) { background: #ECE6DA }</style>
+    <!-- favicon 也要带版本号，否则浏览器长期缓存旧图标（2026-08-17 紫色闪电 → E4 电视图标） -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=20261117-public-phase1-slim" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>课代表</title>
+    <meta name="description" content="用于整理和解读 B 站知识视频的独立第三方工具。" />
+    <script>
+      // R3 cutover：旧站 hash 书签兼容跳转。检测到旧站路由 hash 时，跳转到 /legacy 兜底。
+      // 一期对外（2026-11-17）：观点碰撞 / 宣传落地页的旧书签不再进入旧站，统一回视频内容区。
+      (function () {
+        var h = location.hash || '';
+        if (/^#\/(knowledge|collision|landing|homepage)(\/|\?|$)/.test(h)) {
+          location.replace('/library');
+          return;
+        }
+        if (/^#\/(videos|video|creator|creators|me|account|admin|prompts|templates|settings|jobs|login|library)/.test(h)) {
+          location.replace('/legacy/' + h);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js?v=20261117-public-phase1-slim"></script>
+  </body>
+</html>

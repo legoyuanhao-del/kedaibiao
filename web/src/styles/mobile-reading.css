@@ -1,0 +1,220 @@
+/* 仅实际手机详情根启用；共享的桌面组件/解析器/导出样式不改变。 */
+@media (max-width: 767px) {
+  html .mobile-detail-reading {
+    --mobile-reading-size: .84375rem;
+    --mobile-reading-leading: 1.68;
+  }
+  html .mobile-detail-reading :is(.struct-analysis, .struct-v2, .markdown-body, .content-review-panel) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-size: var(--mobile-reading-size);
+    line-height: var(--mobile-reading-leading);
+  }
+  html .mobile-detail-reading .struct-analysis { gap: 7px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body,
+  html .mobile-detail-reading .struct-analysis .component-card {
+    font-size: var(--mobile-reading-size);
+    line-height: var(--mobile-reading-leading);
+    min-width: 0;
+    max-width: 100%;
+  }
+  html .mobile-detail-reading .struct-analysis .component-card {
+    padding: 9px 10px;
+    margin: 10px 0;
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  html .mobile-detail-reading .struct-analysis .component-card * { min-width: 0; box-sizing: border-box; }
+  html .mobile-detail-reading .struct-analysis .component-card .cc-head { margin-bottom: 7px; padding-bottom: 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .cc-title { font-size: 1rem; line-height: 1.5; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(p, dd, .chain-text, .gp-node span, .gpa-field dd, .gc-original, .asset-card-field > div) {
+    font-size: 0.84375rem;
+    line-height: 1.68;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.cc-intro, .cc-fallback) { font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.cc-intro p, .cc-fallback p) { margin: 0 0 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(h4, .role-name, .gp-node b, .pair-label, .gpa-object h4, .gc-row b) { font-size: 0.875rem; line-height: 1.55; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.chain-tag, .tl-stage, .role-identity, .ev-badge, .pair-relation span, .gc-row > p, .gpa-field dt, .asset-card-field > span, .asset-position-badge, .cc-ref-chip, .step-num) { font-size: 0.75rem; line-height: 1.5; }
+  html .mobile-detail-reading .struct-analysis .component-card .cc-refs { gap: 4px; margin-top: 7px; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.insight-list, .roles, .pairs, .ev-list, .generic-parallel, .generic-contrast, .asset-card-grid) { gap: 10px; grid-template-columns: minmax(0, 1fr); }
+  html .mobile-detail-reading .struct-analysis .component-card .insight-item { width: 100%; max-width: 100%; justify-self: stretch; padding: 7px 0; text-align: left; outline: 0; border-bottom-width: 1px; }
+  html .mobile-detail-reading .struct-analysis .component-card .insight-statement { font-size: 0.84375rem; line-height: 1.7; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.insight-explanation, .insight-conditions, .tl-meta, .role-meta, .role-relations, .step-meta, .step-cautions, .ev-meta) { margin-top: 4px; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-link { border-left-width: 2px; border-radius: 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-label { padding: 6px 8px; font-size: 0.8125rem; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-fields { padding: 1px 8px 7px; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-field { grid-template-columns: 1fr; gap: 3px; padding-top: 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-tag { justify-self: start; padding: 1px 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-arrow { padding: 3px 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .chain-conditions { margin: 5px 0 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-item { grid-template-columns: 12px minmax(0, 1fr); column-gap: 6px; }
+  /* canonical时间点与旧HTML同名，显式复位旧:deep绝对定位，点留在自己的轨道。 */
+  html .mobile-detail-reading .struct-analysis .component-card > .tl .tl-rail { position: relative; display: flex; justify-content: center; margin-left: 0; border-left: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card > .tl .tl-rail::before { left: 50%; transform: translateX(-50%); }
+  html .mobile-detail-reading .struct-analysis .component-card > .tl .tl-dot { position: relative; inset: auto; left: auto; right: auto; top: auto; bottom: auto; transform: none; margin: 5px 0 0; width: 8px; height: 8px; flex: 0 0 8px; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-content { padding-bottom: 10px; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-head { gap: 3px 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card > .tl .tl-head { display: flex; flex-wrap: wrap; align-items: baseline; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-title { font-size: 0.84375rem; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-desc { margin-top: 3px; }
+  html .mobile-detail-reading .struct-analysis .component-card .tl-item > .cc-nested,
+  html .mobile-detail-reading .struct-analysis .component-card .step > .cc-nested { grid-column: 1 / -1; }
+  html .mobile-detail-reading .struct-analysis .component-card .steps { margin-left: 0; gap: 3px; }
+  html .mobile-detail-reading .struct-analysis .component-card .step { grid-template-columns: 21px minmax(0, 1fr); gap: 6px; padding: 2px 0 9px; }
+  html .mobile-detail-reading .struct-analysis .component-card .step-title { margin: 0 0 3px; }
+  html .mobile-detail-reading .struct-analysis .component-card .step-num { width: 20px; height: 20px; }
+  html .mobile-detail-reading .struct-analysis .component-card .role-card { padding: 8px 0; border-width: 0 0 1px; border-radius: 0; box-shadow: none; background: none; }
+  html .mobile-detail-reading .struct-analysis .component-card .role-name::before { font-size: 0.75rem; padding: 0 4px; }
+  html .mobile-detail-reading .struct-analysis .component-card .ev-main { display: block; }
+  html .mobile-detail-reading .struct-analysis .component-card .ev-item { padding: 7px 0; border-radius: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .ev-badge { display: inline-block; margin-bottom: 4px; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.ev-claim, .ev-explanation) { margin: 0 0 4px; }
+  html .mobile-detail-reading .struct-analysis .component-card :is(.pair-grid, .gc-row) { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .pair-cell { padding: 7px 8px; border-top-width: 2px; }
+  html .mobile-detail-reading .struct-analysis .component-card .pair-relation { justify-content: flex-start; max-width: none; }
+  html .mobile-detail-reading .struct-analysis .component-card .pair-relation span { text-align: left; }
+  html .mobile-detail-reading .struct-analysis .component-card .gc-row > div { padding: 7px 8px; }
+  html .mobile-detail-reading .struct-analysis .component-card .gc-row > p { text-align: left; padding: 2px 7px; }
+  html .mobile-detail-reading .struct-analysis .component-card .generic-progression { flex-direction: column; gap: 4px; padding: 0 0 0 7px; border-bottom: 0; border-left: 2px solid var(--paper-line, #dce5e8); }
+  html .mobile-detail-reading .struct-analysis .component-card .gp-node { display: grid; grid-template-columns: 19px minmax(0, 1fr); column-gap: 6px; flex: none; font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .component-card .gp-order { grid-column: 1; grid-row: 1 / 3; font-size: .75rem; color: var(--paper-secondary, #367a97); line-height: 1.8; }
+  html .mobile-detail-reading .struct-analysis .component-card .gp-node > :is(b, span) { grid-column: 2; }
+  html .mobile-detail-reading .struct-analysis .component-card .gp-node b { margin-bottom: 2px; }
+  html .mobile-detail-reading .struct-analysis .component-card .gp-arrow { align-self: flex-start; transform: rotate(90deg); font-size: 0.875rem; line-height: 1; margin: 1px 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-object,
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-compact .gpa-object { display: block; border: 0; border-top: 1px solid var(--ui-line); padding: 7px 0 0; border-radius: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-object:first-child { border-top: 0; padding-top: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-object h4 { max-width: 100%; margin-bottom: 3px; padding: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-object dl { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-field dt { display: block; }
+  html .mobile-detail-reading .struct-analysis .component-card .gpa-field dd { margin: 1px 0 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .asset-card-grid { margin: 0; }
+  html .mobile-detail-reading .struct-analysis .component-card .asset-analysis-card { padding: 8px; }
+  html .mobile-detail-reading .struct-analysis .component-card .asset-analysis-card > header { font-size: 0.875rem; }
+  html .mobile-detail-reading .struct-analysis .component-card .asset-card-field { margin-top: 6px; }
+  html .mobile-detail-reading .struct-analysis .component-card .asset-card-field > span { display: block; margin-bottom: 2px; }
+
+  /* 递归子卡同宽展开：归属用完整路径，不用逐层叠加左右内边距。 */
+  html .mobile-detail-reading .struct-analysis .component-card .cc-nested { margin: 7px 0 0; padding: 6px 0 0; border: 0; border-top: 1px dashed var(--paper-line, #cfdee5); border-radius: 0; background: none; gap: 7px; overflow: visible; }
+  html .mobile-detail-reading .struct-analysis .component-card .component-card.cc-is-nested { margin: 0; padding: 5px 0; border: 0; border-bottom: 1px solid var(--paper-line, #e6edf1); border-radius: 0; background: none; }
+  html .mobile-detail-reading .struct-analysis .component-card.cc-is-nested .chain-link { border: 0; overflow: visible; }
+  html .mobile-detail-reading .struct-analysis .component-card.cc-is-nested :is(.chain-label, .chain-fields) { padding-inline: 0; }
+  html .mobile-detail-reading .mobile-child-path { margin: 0 0 4px; font-size: 0.75rem; line-height: 1.5; color: var(--paper-secondary, #607085); overflow-wrap: anywhere; }
+
+  /* 要点对比表只在表格容器横向滚动。 */
+  html .mobile-detail-reading .struct-analysis .matrix-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; }
+  html .mobile-detail-reading .struct-analysis .matrix { width: max-content; min-width: 100%; max-width: none; }
+  html .mobile-detail-reading .struct-analysis .matrix :is(th, td) { padding: 7px 8px; min-width: 110px; max-width: 240px; white-space: pre-wrap; vertical-align: top; font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .matrix thead th { font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .matrix-object { position: sticky; left: 0; z-index: 1; }
+  html .mobile-detail-reading .struct-analysis .concept-tabs { gap: 5px; padding: 7px; }
+  html .mobile-detail-reading .struct-analysis .concept-tab { border-radius: 6px; padding: 5px 8px; font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .concept-tab small { font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .concept-panel { padding: 8px; min-height: 0; }
+  html .mobile-detail-reading .struct-analysis .concept-panel h4 { font-size: 0.875rem; }
+  html .mobile-detail-reading .struct-analysis .concept-panel p { margin-top: 4px; font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .concept-reading-context b { display: block; font-size: 0.75rem; color: var(--paper-secondary, #52677a); }
+  html .mobile-detail-reading .struct-analysis .concept-source { font-size: 0.75rem; line-height: 1.5; }
+
+  /* 两套原生Markdown与18种旧结构沿原DOM压紧，文本不裁切。 */
+  html .mobile-detail-reading .markdown-body :is(p, li),
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(p, li, .lc-text, .step-body, .tl-body, .glossary-def, .vp-band, .interview-band, .ev-source) { font-size: 0.84375rem; line-height: 1.68; overflow-wrap: anywhere; }
+  html .mobile-detail-reading .markdown-body p,
+  html .mobile-detail-reading .struct-analysis .analysis-body p { margin: 5px 0 7px; }
+  html .mobile-detail-reading .markdown-body :is(h1, h2),
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(h1, h2) { font-size: 1.125rem; line-height: 1.5; margin: 15px 0 8px; }
+  html .mobile-detail-reading .markdown-body h3,
+  html .mobile-detail-reading .struct-analysis .analysis-body h3 { font-size: 1rem; line-height: 1.5; margin: 12px 0 7px; }
+  html .mobile-detail-reading .markdown-body :is(h4, h5),
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(h4, h5) { font-size: 0.875rem; line-height: 1.55; margin: 8px 0 5px; }
+  html .mobile-detail-reading .markdown-body :is(ul, ol),
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(ul, ol) { margin: 6px 0 8px; padding-left: 20px; }
+  html .mobile-detail-reading .markdown-body li,
+  html .mobile-detail-reading .struct-analysis .analysis-body li { margin: 3px 0; }
+  html .mobile-detail-reading .markdown-body blockquote,
+  html .mobile-detail-reading .struct-analysis .analysis-body blockquote { margin: 8px 0; padding: 6px 8px; border-left-width: 2px; }
+  html .mobile-detail-reading .markdown-body hr,
+  html .mobile-detail-reading .struct-analysis .analysis-body hr { margin: 12px 0; }
+  html .mobile-detail-reading .markdown-body pre,
+  html .mobile-detail-reading .struct-analysis .analysis-body pre { overflow-x: auto; max-width: 100%; white-space: pre; font-size: 0.75rem; line-height: 1.65; padding: 8px; margin: 8px 0; }
+  html .mobile-detail-reading .markdown-body pre code,
+  html .mobile-detail-reading .struct-analysis .analysis-body pre code { white-space: pre; font-size: 0.75rem; overflow-wrap: normal; }
+  html .mobile-detail-reading .markdown-body table,
+  html .mobile-detail-reading .struct-analysis .analysis-body .md-table { display: block; overflow-x: auto; max-width: 100%; width: max-content; font-size: 0.84375rem; line-height: 1.68; margin: 8px 0; }
+  html .mobile-detail-reading .markdown-body table :is(th, td),
+  html .mobile-detail-reading .struct-analysis .analysis-body .md-table :is(th, td) { padding: 6px 8px; min-width: 100px; max-width: 230px; white-space: normal; vertical-align: top; overflow-wrap: anywhere; }
+  html .mobile-detail-reading .markdown-body table th { font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.sa-section, .ts-unit) { margin: 10px 0; border-radius: 7px; box-shadow: none; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.sa-section-head, .ts-unit-head) { padding: 7px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.sa-section-body, .ts-unit-body) { padding: 7px 8px; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.sa-section-head, .ts-unit-head) :is(h2, h3, h4) { margin: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.logic-chain, .logic-chain-frame) { padding: 0; margin: 8px 0; gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .logic-card { min-width: 0; padding: 7px 8px; margin: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .lc-title { font-size: 0.875rem; margin-bottom: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .lc-field { display: block; padding: 0; margin: 5px 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.lc-label, .vp-band > b, .interview-band > b, .interview-kicker, .fact-check-label, .ev-source > b, .glossary-toggle) { display: block; font-size: 0.75rem; margin-bottom: 2px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.viewpoint-parent, .interview-cards-block) { margin: 8px 0; gap: 9px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.viewpoint-card-light, .interview-card) { padding: 7px 0; border-radius: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.viewpoint-children, .vp-bands, .interview-bands) { margin: 6px 0 0; padding: 0; gap: 6px; min-width: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.vp-band, .interview-band) { padding: 6px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .step-cards-block { margin: 8px 0; gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .step-card { grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 5px 0 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .step-num { width: 20px; height: 20px; font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .step-main h4 { font-size: 0.875rem; margin: 0 0 4px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .timeline-block { margin: 8px 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .timeline-block .tl-item { grid-template-columns: 12px minmax(0, 1fr); gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .timeline-block .tl-content { padding-bottom: 10px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.tl-marker, .tl-date, .tl-stage) { font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.fact-check-row, .cr-compare) { grid-template-columns: minmax(0, 1fr); }
+  html .mobile-detail-reading .struct-analysis .analysis-body .fact-check-cell { padding: 7px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.evidence-grade-block, .asset-card-grid) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body :is(.ev-row, .asset-analysis-card) { padding: 7px 8px; min-width: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .evidence-grade-block .ev-main { display: block; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .evidence-grade-block .ev-main strong { font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .evidence-grade-block .ev-badge { font-size: 0.75rem; margin: 0 0 4px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .evidence-grade-block .ev-meta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 5px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-analysis-card > header { flex-wrap: wrap; font-size: 0.875rem; gap: 5px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-card-field { margin-top: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-card-field > span { display: block; font-size: 0.75rem; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-block { grid-template-columns: minmax(0, 1fr); padding: 0; border: 0; background: none; gap: 6px; margin: 8px 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-item { width: auto; min-height: 0; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-item summary { padding: 7px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-title-row { font-size: 0.875rem; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-term { white-space: normal; text-overflow: clip; overflow: visible; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-preview { font-size: 0.75rem; line-height: 1.6; white-space: normal; overflow-wrap: anywhere; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .glossary-def { padding: 0 8px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .analysis-inline-quote { font-size: inherit; padding: 0 2px; margin: 0 1px; }
+  html .mobile-detail-reading .mobile-original-material { border-top: 1px dashed var(--paper-line, #d2dfe7); margin: 9px 0; padding-top: 6px; }
+  html .mobile-detail-reading .mobile-original-material summary { font-size: 0.75rem; padding: 5px 0; color: var(--paper-secondary, #48677d); cursor: pointer; }
+  html .mobile-detail-reading .mobile-original-material pre { margin: 6px 0 0; font: inherit; font-size: 0.84375rem; line-height: 1.68; white-space: pre-wrap; overflow-wrap: anywhere; }
+  html .mobile-detail-reading .struct-analysis .meta { font-size: 0.75rem; gap: 5px 8px; }
+  html .mobile-detail-reading .struct-v2 { gap: 7px; }
+  html .mobile-detail-reading .struct-v2 .struct-fold summary { padding: 7px 9px; font-size: 0.8125rem; line-height: 1.5; }
+  html .mobile-detail-reading .struct-v2 .struct-body { padding: 7px 9px; font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .struct-v2 .struct-body p { margin: 0 0 5px; font-size: 0.84375rem; line-height: 1.68; white-space: pre-wrap; }
+  html .mobile-detail-reading .struct-v2 .struct-empty { padding: 7px 9px; font-size: 0.75rem; }
+
+  /* 股票卡复用旧deep样式，明确压紧其原有内边，不减少字段或空态。 */
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-card-grid { gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-card-grid .asset-analysis-card { padding: 6px 8px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-analysis-card > header { padding: 7px 8px; gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-analysis-card .asset-card-field { padding: 6px 8px; margin-top: 4px; gap: 6px; }
+  html .mobile-detail-reading .struct-analysis .analysis-body .asset-analysis-card .asset-card-field > span { color: var(--paper-secondary, #526174); }
+
+  /* 核查仍由原开关/API门控；只压紧成对上下文，不改变focus/投票语义。 */
+  html .mobile-detail-reading .content-review-panel { margin-top: 10px; padding-top: 10px; }
+  html .mobile-detail-reading .content-review-panel .cr-title { font-size: 1rem; margin-bottom: 5px; }
+  html .mobile-detail-reading .content-review-panel .cr-card { padding: 8px; margin-bottom: 8px; }
+  html .mobile-detail-reading .content-review-panel .cr-head { margin-bottom: 6px; gap: 4px 7px; }
+  html .mobile-detail-reading .content-review-panel .cr-compare { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  html .mobile-detail-reading .content-review-panel .cr-block { padding: 7px; }
+  html .mobile-detail-reading .content-review-panel .cr-text { font-size: 0.84375rem; line-height: 1.68; }
+  html .mobile-detail-reading .content-review-panel :is(.cr-tag, .cr-src, .cr-block-label, .cr-section, .cr-time, .cr-note, .cr-hint, .cr-vote, .cr-desc) { font-size: 0.75rem; line-height: 1.6; }
+  html .mobile-detail-reading .content-review-panel .cr-note { margin: 6px 0; }
+  html .mobile-detail-reading .content-review-panel .cr-votes { gap: 5px; margin-top: 6px; }
+  html .mobile-detail-reading .content-review-panel .cr-vote { padding: 5px 7px; white-space: normal; }
+  html .mobile-detail-reading .content-review-panel .cr-vote-count { font-size: 0.75rem; }
+}
