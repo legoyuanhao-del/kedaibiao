@@ -550,28 +550,28 @@ def parts_status(
     content_fingerprint: str | None = None,
 ) -> dict[str, Any]:
     """按分 P 返回可读字幕和总结状态。"""
+    from app.services import library_index
+
     viewer = _current_user()
     with get_db() as db:
         rows = db.execute(
             f"""
-            SELECT v.page_number, t.content_text, t.content_hash,
-                   EXISTS(SELECT 1 FROM summaries s WHERE s.video_id=v.id AND s.summary_type='quick' AND s.is_official=1) AS has_quick
-            FROM videos v
-            LEFT JOIN transcripts t ON t.id=(SELECT id FROM transcripts WHERE video_id=v.id ORDER BY id DESC LIMIT 1)
-            WHERE v.bvid=? AND v.source_type='part'
-              AND (? IS NULL OR v.page_number=?)
-              AND {_readable_video_condition('v')}
-            ORDER BY v.page_number
+            SELECT i.page_number,i.content_fingerprint,i.has_quick_record
+            FROM library_current i
+            WHERE i.bvid=? AND i.source_type='part'
+              AND (? IS NULL OR i.page_number=?)
+              AND {library_index.readable()}
+            ORDER BY i.page_number
             """,
             (bvid, p, p, *_video_viewer_params(viewer)),
         ).fetchall()
     result = {}
     for row in rows:
-        fingerprint = _transcript_fingerprint(row)
+        fingerprint = row["content_fingerprint"]
         if content_fingerprint is None or content_fingerprint == fingerprint:
             result[str(row["page_number"])] = {
                 "has_transcript": bool(fingerprint),
-                "has_quick": bool(row["has_quick"]),
+                "has_quick": bool(row["has_quick_record"]),
                 "content_fingerprint": fingerprint,
             }
     return result

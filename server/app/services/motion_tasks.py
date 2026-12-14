@@ -439,17 +439,31 @@ def visible_from_rows(rows, current_binding, input_json):
             'publishedAt':a['created_at'],'revision':{'createdAt':a['task_created_at'],'taskId':a['task_id']}}]}
     return {'items':[]}
 
-def asset_record(artifact_id,asset_path):
-    if not packages.path_ok(asset_path):raise HTTPException(404,'motion resource unavailable')
+def asset_record(artifact_id, asset_path):
+    if not packages.path_ok(asset_path):
+        raise HTTPException(404, 'motion resource unavailable')
     with get_db() as db:
         db.execute('BEGIN')
-        a=db.execute("SELECT a.*,t.binding_json AS task_binding,t.video_id,t.status AS task_status FROM motion_artifacts a JOIN motion_tasks t ON t.id=a.task_id WHERE a.id=? AND a.status='integrated'",(artifact_id,)).fetchone()
-        if not a or a['task_status']!='integrated' or not source_current(db,{'video_id':a['video_id'],'binding_json':a['task_binding']}):raise HTTPException(404,'motion resource unavailable')
-        manifest=json.loads(a['manifest_json']);entry=next((f for f in manifest['files'] if f['path']==asset_path),None)
-        if not entry:raise HTTPException(404,'motion resource unavailable')
-        path=packages.root()/'artifacts'/a['storage_key']/asset_path
-        if not path.is_file() or path.is_symlink() or packages.sha(path.read_bytes())!=entry['sha256']:raise HTTPException(404,'motion resource unavailable')
-        return path,packages.MIMES[path.suffix.lower()]
+        artifact = db.execute("""SELECT a.*,t.binding_json AS task_binding,t.video_id,t.status AS task_status,t.mode
+            FROM motion_artifacts a JOIN motion_tasks t ON t.id=a.task_id
+            WHERE a.id=? AND a.status='integrated'""", (artifact_id,)).fetchone()
+        if not artifact or artifact['task_status'] != 'integrated' or not source_current(db, {'video_id': artifact['video_id'], 'binding_json': artifact['task_binding']}):
+            raise HTTPException(404, 'motion resource unavailable')
+        manifest = json.loads(artifact['manifest_json'])
+        entry = next((file for file in manifest['files'] if file['path'] == asset_path), None)
+        if not entry:
+            raise HTTPException(404, 'motion resource unavailable')
+        path = packages.root() / 'artifacts' / artifact['storage_key'] / asset_path
+        try:
+            available = path.is_file() and not path.is_symlink() and packages.sha(path.read_bytes()) == entry['sha256']
+        except OSError:
+            available = False
+    if artifact['mode'] == 'manual' and (not available or asset_path == 'index.html'):
+        from app.services.library_index import observe_motion
+        observe_motion(artifact['video_id'], ready=available)
+    if not available:
+        raise HTTPException(404, 'motion resource unavailable')
+    return path, packages.MIMES[path.suffix.lower()]
 
 
 def withdraw_artifact(artifact_id, owner_user_id):

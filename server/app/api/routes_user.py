@@ -420,22 +420,17 @@ def creator_knowledge_profile(creator_key: str) -> dict[str, Any]:
     creator_id = _resolve_creator_id(creator_key)
     with get_db() as db:
         class_rows = db.execute(
-            f"""
-            SELECT vc.knowledge_status AS knowledge_status, vc.path_text AS path_text
-            FROM videos v
-            LEFT JOIN video_classifications vc ON vc.video_id = v.id AND vc.is_current = 1
-            WHERE v.creator_id = ? AND {_visible_video_condition('v')}
+            """
+            SELECT knowledge_status,path_text FROM library_current WHERE creator_id=? AND public_visible=1
             """,
             (creator_id,),
         ).fetchall()
         skel_rows = db.execute(
-            f"""
-            SELECT a.video_type AS name, COUNT(*) AS count
-            FROM analyses a
-            JOIN videos v ON v.id = a.video_id
-            WHERE v.creator_id = ? AND a.is_official = 1 AND {_visible_video_condition('v')}
-            GROUP BY a.video_type
-            ORDER BY count DESC, name
+            """
+            SELECT json_extract(t.value,'$.name') AS name, SUM(json_extract(t.value,'$.count')) AS count
+            FROM library_current i JOIN json_each(i.official_type_counts) t
+            WHERE i.creator_id=? AND i.public_visible=1
+            GROUP BY name ORDER BY count DESC,name
             """,
             (creator_id,),
         ).fetchall()

@@ -311,12 +311,23 @@ def static_motions(video_key: str):
         db.execute('BEGIN')
         try: binding=tasks.freeze(db,video_id)['binding']
         except HTTPException: return _motion_result({'items':[], 'availability':'none'}, identity)
-        return _motion_result(inspect_static_motions(video_id,binding), identity)
+        result = inspect_static_motions(video_id, binding)
+    if result['availability'] != 'none':
+        from app.services.library_index import observe_motion
+        observe_motion(video_id, ready=bool(result['items']))
+    return _motion_result(result, identity)
 
 @router.get('/videos/{video_key}/motions')
 def motions(video_key: str):
     video_id, identity = _motion_video(video_key)
-    return _motion_result(tasks.visible_motions(video_id), identity)
+    try:
+        return _motion_result(tasks.visible_motions(video_id), identity)
+    except HTTPException as exc:
+        if exc.status_code == 409:
+            from app.services.library_index import observe_motion
+            observe_motion(video_id, ready=False)
+        raise
+
 @router.get('/motion-player/{artifact_id}')
 def motion_player(artifact_id:UUID,request:Request):
     tasks.asset_record(str(artifact_id),'index.html')

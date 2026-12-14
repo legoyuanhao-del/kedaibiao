@@ -290,17 +290,31 @@ class Handler(BaseHTTPRequestHandler):
     def _videos(self, q):
         limit = min(200, max(1, int((q.get("limit") or ["50"])[0])))
         offset = max(0, int((q.get("offset") or ["0"])[0]))
-        pub = self.bl.public_analysis_sql("a", "v")
         with self.reader.db() as (con, gen):
-            rows = con.execute(
-                f"""SELECT v.id, v.bvid, v.title, v.duration, v.published_at,
-                          (SELECT COUNT(*) FROM transcripts t WHERE t.video_id=v.id) AS transcripts,
-                          (SELECT COUNT(*) FROM summaries s WHERE s.video_id=v.id
-                             AND s.publication_status='published') AS summaries,
-                          (SELECT COUNT(*) FROM analyses a WHERE a.video_id=v.id AND {pub}) AS analyses
-                   FROM videos v WHERE {self.bl.content_video_sql('v')}
-                   ORDER BY v.id LIMIT ? OFFSET ?""",
-                (limit, offset)).fetchall()
+            indexed = con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='view' AND name='library_current'"
+            ).fetchone()
+            if indexed:
+                rows = con.execute(
+                    """SELECT id,bvid,title,duration,published_at,transcript_count AS transcripts,
+                              published_summary_count AS summaries,has_analysis AS analyses
+                       FROM library_current WHERE public_visible=1 AND non_knowledge=0
+                       ORDER BY id LIMIT ? OFFSET ?""",
+                    (limit, offset),
+                ).fetchall()
+            else:
+                # Retained snapshots are immutable and predate the index.
+                pub = self.bl.public_analysis_sql("a", "v")
+                rows = con.execute(
+                    f"""SELECT v.id, v.bvid, v.title, v.duration, v.published_at,
+                              (SELECT COUNT(*) FROM transcripts t WHERE t.video_id=v.id) AS transcripts,
+                              (SELECT COUNT(*) FROM summaries s WHERE s.video_id=v.id
+                                 AND s.publication_status='published') AS summaries,
+                              (SELECT COUNT(*) FROM analyses a WHERE a.video_id=v.id AND {pub}) AS analyses
+                       FROM videos v WHERE {self.bl.content_video_sql('v')}
+                       ORDER BY v.id LIMIT ? OFFSET ?""",
+                    (limit, offset),
+                ).fetchall()
         return self._json({"generation": gen.name, "count": len(rows),
                            "items": [_row(r) for r in rows]})
 

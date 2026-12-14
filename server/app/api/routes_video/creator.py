@@ -3,8 +3,7 @@ from __future__ import annotations
 
 from ..shared import *
 from .dashboard import _attach_new_classification
-from app.services.version_chain import current_official_sql
-from .library_filters import register_outline_reader, paragraph_present_expr
+from app.services import library_index
 
 router = APIRouter()
 
@@ -15,9 +14,7 @@ def _creator_home_payload(creator_id: int, viewer: dict[str, Any] | None = None)
     stats 按当前访客可见的行统计。"""
     viewer_params = _video_viewer_params(viewer)
     with get_db() as db:
-        from app.services.library_motion import playable_video_ids
         db.execute('BEGIN')
-        register_outline_reader(db)
         creator = db.execute("SELECT * FROM creators WHERE id = ?", (creator_id,)).fetchone()
         if not creator:
             raise HTTPException(status_code=404, detail="creator not found")
@@ -26,31 +23,27 @@ def _creator_home_payload(creator_id: int, viewer: dict[str, Any] | None = None)
             raise HTTPException(404, 'creator not found')
         rows = db.execute(
             f"""
-            SELECT v.*, {_video_type_expr('v')} AS video_type,
-                   {_known_multipart_condition('v')} AS is_multipart,
-                   ({_known_multipart_condition('v')} AND {_pending_merge_part_condition('v')}) AS needs_disposition,
-                   {paragraph_present_expr('v')} AS has_quick_summary,
-                   EXISTS(SELECT 1 FROM summaries s WHERE s.video_id=v.id AND s.summary_type='formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'') AS has_formal_summary,
-                   EXISTS(SELECT 1 FROM analyses a WHERE a.video_id=v.id AND {current_official_sql('a')}) AS has_analysis,
-                   (SELECT COUNT(*) FROM analyses a WHERE a.video_id=v.id AND {current_official_sql('a')}) AS analysis_count,
-                   EXISTS(SELECT 1 FROM transcripts t WHERE t.video_id=v.id) AS has_transcript
-            FROM videos v
-            LEFT JOIN creator_type_preferences ctp ON ctp.creator_id = v.creator_id
-            WHERE v.creator_id = ? AND {_readable_video_condition("v")}
-            ORDER BY v.bvid, v.page_number
+            SELECT v.*, i.video_type, i.is_multipart, i.needs_disposition,
+                   {library_index.content_columns()}
+            FROM library_current i JOIN videos v ON v.id=i.id
+            WHERE i.creator_id = ? AND {library_index.readable()}
+            ORDER BY i.bvid, i.page_number
             """,
             (creator_id, *viewer_params),
         ).fetchall()
-        # 作者主页视频列表行要显示完整领域路径：批量补新分类（只读）
-        _attach_new_classification(db, rows)
-        motion_ids = playable_video_ids(db, {row['id'] for row in rows})
+        _attach_new_classification(db, rows, catalogue=True)
         for row in rows:
-            row['has_motion'] = row['id'] in motion_ids
-        decisions = {row["bvid"]: row["decision"] for row in db.execute("SELECT bvid, decision FROM bv_merge_state").fetchall()}
+            row['has_motion'] = bool(row['has_motion'])
+        decisions = {row["bvid"]: row["decision"] for row in db.execute(
+            """SELECT s.bvid,s.decision FROM bv_merge_state s
+               WHERE s.bvid IN (SELECT bvid FROM library_current WHERE creator_id=?
+                                UNION SELECT parent_bvid FROM library_current WHERE creator_id=?)""",
+            (creator_id, creator_id),
+        ).fetchall()}
         pending = db.execute(
-            f"""SELECT v.bvid, v.imported_by FROM videos v
-                WHERE v.bvid IN (SELECT bvid FROM videos WHERE creator_id=?)
-                  AND {_known_multipart_condition('v')} AND {_pending_merge_part_condition('v')}""",
+            """SELECT v.bvid, v.imported_by FROM library_current v
+               WHERE v.bvid IN (SELECT bvid FROM library_current WHERE creator_id=?)
+                 AND v.needs_disposition""",
             (creator_id,),
         ).fetchall()
         pending_by_bvid: dict[str, list[dict[str, Any]]] = {}
@@ -147,7 +140,7 @@ def list_creators(video_type: str | None = None, limit: int | None = None) -> li
     type_clause = ""
     params: list[Any] = []
     if video_type and video_type != "all":
-        type_clause = f" AND {_video_type_expr('v')} = ?"
+        type_clause = " AND v.video_type = ?"
         params.append(video_type)
     safe_limit = max(1, min(100, int(limit))) if limit else None
     limit_clause = " LIMIT ?" if safe_limit else ""
@@ -164,7 +157,7 @@ def list_creators(video_type: str | None = None, limit: int | None = None) -> li
                    MAX(v.saved_at) AS latest_saved_at
             FROM creators c
             LEFT JOIN creator_type_preferences ctp ON ctp.creator_id = c.id
-            LEFT JOIN videos v ON v.creator_id = c.id AND {_visible_video_condition('v')} {type_clause}
+            LEFT JOIN library_current v ON v.creator_id = c.id AND v.public_visible=1 {type_clause}
             GROUP BY c.id
             HAVING video_count > 0
             ORDER BY video_count DESC, c.name ASC

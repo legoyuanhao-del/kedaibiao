@@ -413,7 +413,7 @@ def _prune_by_ids(items: list[dict[str, Any]], keep: set[int]) -> list[dict[str,
     return out
 
 
-def visible_node_ids(conn: sqlite3.Connection, video_where_sql: str | None = None) -> set[int]:
+def visible_node_ids(conn: sqlite3.Connection, video_where_sql: str | None = None, *, catalogue=False) -> set[int]:
     """分类可见性统一：动态「有内容才显示」口径（图上显示集合）。
 
     返回「有当前知识分类内容（video_classifications.is_current=1 AND
@@ -428,18 +428,15 @@ def visible_node_ids(conn: sqlite3.Connection, video_where_sql: str | None = Non
     version_id = _latest_published_version_id(conn)
     if version_id is None:
         return set()
-    cond = f" AND {video_where_sql}" if (video_where_sql or "").strip() else ""
-    content_ids = {
-        int(r["node_id"])
-        for r in conn.execute(
-            f"""
-            SELECT DISTINCT vc.node_id
-            FROM video_classifications vc
-            JOIN videos v ON v.id = vc.video_id
-            WHERE vc.is_current = 1 AND vc.knowledge_status = 'knowledge' AND vc.node_id IS NOT NULL{cond}
-            """
-        ).fetchall()
-    }
+    if catalogue:
+        found = conn.execute("""SELECT DISTINCT node_id FROM library_current
+            WHERE public_visible=1 AND knowledge_status='knowledge' AND node_id IS NOT NULL""")
+    else:
+        cond = f" AND {video_where_sql}" if (video_where_sql or "").strip() else ""
+        found = conn.execute(f"""SELECT DISTINCT vc.node_id FROM video_classifications vc
+            JOIN videos v ON v.id=vc.video_id
+            WHERE vc.is_current=1 AND vc.knowledge_status='knowledge' AND vc.node_id IS NOT NULL{cond}""")
+    content_ids = {int(row["node_id"]) for row in found}
     if not content_ids:
         return set()
     node_rows = conn.execute(

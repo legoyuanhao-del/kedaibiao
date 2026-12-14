@@ -667,6 +667,11 @@ def init_db() -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_videos_creator ON videos(creator_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_library_current_analysis ON analyses(video_id,prompt_template_id) "
                      "WHERE is_official=1 AND version_status='current' AND publication_status='published'")
+        conn.commit()
+        conn.row_factory = dict_factory
+        from app.services.library_index import initialise
+        initialise(conn)
+
 
 
 def _migrate_motion_tasks(conn: sqlite3.Connection) -> None:
@@ -1975,6 +1980,12 @@ def get_db() -> Iterator[sqlite3.Connection]:
             from app.services.jobs import assert_active_job_publication_allowed
             assert_active_job_publication_allowed(conn)
             assert_active_job_lease(conn)
+            if conn.total_changes:
+                from app.services.library_index import refresh_changes
+                if refresh_changes(conn):
+                    # Animation validation can take time. Fence again before commit.
+                    assert_active_job_publication_allowed(conn)
+                    assert_active_job_lease(conn)
         conn.commit()
     except Exception:
         # 租约检查或业务写入报错时明确回滚；不能依赖连接关闭的隐式行为，

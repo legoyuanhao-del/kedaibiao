@@ -12,6 +12,21 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "8cc602c4"
+CATALOGUE_TABLES = {"library_index", "library_index_changes", "library_static_state", "library_transcript_search"}
+CATALOGUE_OBJECTS = CATALOGUE_TABLES | {
+    "library_current", "library_track_videos_metadata",
+    "idx_library_bvid", "idx_library_creator", "idx_library_motion", "idx_library_node",
+    "idx_library_public_published", "idx_library_public_saved", "idx_library_transcript_search_video",
+    "idx_library_type",
+} | {
+    f"library_track_{table}_{event}"
+    for table in (
+        "videos", "bv_merge_state", "video_part_dispositions", "creators", "creator_blocks",
+        "creator_type_preferences", "transcripts", "summaries", "analyses", "video_classifications",
+        "motion_tasks", "motion_artifacts",
+    )
+    for event in ("insert", "update", "delete")
+}
 
 
 @pytest.fixture
@@ -76,7 +91,8 @@ def test_m0_fresh_schema_and_repeated_start(database, tmp_path, monkeypatch):
     with closing(read_database(path)) as conn:
         ddl, tables = catalog(conn)
         assert sum(kind == "table" and not name.startswith("sqlite_")
-                   for name, (kind, *_) in tables.items()) == 82
+                   for name, (kind, *_) in tables.items()) == 86
+        assert CATALOGUE_OBJECTS <= ddl.keys()
         assert "idx_extension_authorizations_user" in ddl
         assert "ux_users_username" in ddl
         assert "CHECK(amount > 0)" in ddl["ledger_holds"]
@@ -85,6 +101,18 @@ def test_m0_fresh_schema_and_repeated_start(database, tmp_path, monkeypatch):
     with closing(read_database(path)) as conn:
         assert catalog(conn) == (ddl, tables)
         assert_integrity(conn)
+
+
+def test_m0_business_write_rejects_incomplete_library_schema(database, tmp_path, monkeypatch):
+    path = tmp_path / "damaged.db"
+    initialize(database, path, monkeypatch)
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("DROP TABLE library_index_changes")
+    with pytest.raises(sqlite3.OperationalError, match="library_index_changes"):
+        with database.get_db() as conn:
+            conn.execute("INSERT INTO user_feedback(created_at,message,source,client_ip_hash) VALUES(1,'反馈','web','test')")
+    with closing(read_database(path)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM user_feedback").fetchone() == (0,)
 
 
 def seed_legacy_user(path):
@@ -163,16 +191,21 @@ CREATE TABLE IF NOT EXISTS user_feedback (
         CREATE INDEX idx_transcripts_video ON transcripts(video_id);
         CREATE INDEX idx_videos_creator ON videos(creator_id);
         CREATE INDEX idx_library_current_analysis ON analyses(video_id,prompt_template_id) WHERE is_official=1 AND version_status='current' AND publication_status='published';
+        CREATE INDEX idx_library_video_parent ON videos (parent_bvid);
+        CREATE INDEX idx_library_motion_task_video ON motion_tasks (video_id);
+        CREATE INDEX idx_library_motion_artifact_task ON motion_artifacts (task_id);
         """)
     initialize(database, new_path, monkeypatch)
     with closing(read_database(old_path)) as old, closing(read_database(new_path)) as new:
         old_ddl, old_tables = catalog(old)
         new_ddl, new_tables = catalog(new)
         new_rows = row_digests(new, new_tables)
+        assert set(new_ddl) - set(old_ddl) == CATALOGUE_OBJECTS
+        catalogue_relations = CATALOGUE_TABLES | {"library_current"}
         for label, expected, actual in (
-            ("SQL 定义", old_ddl, new_ddl),
-            ("列和索引约束", old_tables, new_tables),
-            ("数据摘要", row_digests(old, old_tables), new_rows),
+            ("SQL 定义", old_ddl, {name: val for name, val in new_ddl.items() if name not in CATALOGUE_OBJECTS}),
+            ("列和索引约束", old_tables, {name: val for name, val in new_tables.items() if name not in catalogue_relations}),
+            ("数据摘要", row_digests(old, old_tables), {name: val for name, val in new_rows.items() if name not in catalogue_relations}),
         ):
             changed = sorted(name for name in expected.keys() | actual.keys()
                              if expected.get(name) != actual.get(name))

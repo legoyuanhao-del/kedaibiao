@@ -53,6 +53,7 @@ class Worker:
         self.stale_after = max(60, _int_env("WORKER_STALE_AFTER", 1800))
         self.max_attempts = max(1, _int_env("WORKER_MAX_ATTEMPTS", 3))
         self._stop = threading.Event()
+        self._next_library_check = 0.0
         self._active_jobs: dict[str, threading.Event] = {}
         self._lock = threading.Lock()
 
@@ -71,6 +72,7 @@ class Worker:
             t.start()
         while not self._stop.wait(1.0):
             self._periodic_recover()
+            self._periodic_library_reconcile()
         logger.info("worker %s 收到停止信号，等待槽位退出", self.worker_id)
 
     def _on_signal(self, signum: int, _frame: Any) -> None:
@@ -93,6 +95,17 @@ class Worker:
                 logger.warning("巡检：失联任务重排 %d、标失败 %d", requeued, failed)
         except Exception as exc:  # 巡检失败不致命，下轮再试
             logger.warning("巡检 recover_stale_jobs 失败：%s", exc)
+
+    def _periodic_library_reconcile(self) -> None:
+        now = time.monotonic()
+        if now < self._next_library_check:
+            return
+        self._next_library_check = now + 15.0
+        try:
+            from app.services.library_index import reconcile
+            reconcile()
+        except Exception:
+            logger.exception("视频库索引巡检失败，下轮重试")
 
     # ---------- 槽位主循环 ----------
     def _slot_loop(self) -> None:

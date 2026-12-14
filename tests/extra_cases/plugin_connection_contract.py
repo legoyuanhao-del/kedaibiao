@@ -46,7 +46,14 @@ with account_test_client(appmain.create_app) as client:
  from app.services.extension_authorizations import ensure_schema
  with database.get_db() as db:
   protected_before = fingerprints(db)
-  assert protected_before['tables'] == 89 and len(protected_before['protected']) == 21
+  catalogue_tables = {row['name'] for row in db.execute(
+   "SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'library_*'"
+  )}
+  assert catalogue_tables == {
+   'library_index', 'library_index_changes', 'library_static_state', 'library_transcript_search',
+  }
+  assert protected_before['tables'] - len(catalogue_tables) == 89
+  assert len(protected_before['protected']) == 21
   before=[dict(x) for x in db.execute('SELECT * FROM users ORDER BY id').fetchall()];sessions=[dict(x) for x in db.execute('SELECT * FROM sessions ORDER BY token').fetchall()]
   ensure_schema(db);ensure_schema(db)
   check('schema-idempotent-no-user-session-change',before==[dict(x) for x in db.execute('SELECT * FROM users ORDER BY id').fetchall()] and sessions==[dict(x) for x in db.execute('SELECT * FROM sessions ORDER BY token').fetchall()])
@@ -127,7 +134,7 @@ with account_test_client(appmain.create_app) as client:
  with database.get_db() as db:db.execute('UPDATE users SET banned=0 WHERE id=?',(user,))
  # 全程不访问生成路径成功分支，检查没有job/扣费记录。
  with database.get_db() as db:
-  check('89-table-schema-and-21-history-digests', fingerprints(db) == protected_before)
+  check('89-original-tables-4-catalogue-tables-and-21-history-digests', fingerprints(db) == protected_before)
   check('no-model-jobs',db.execute('SELECT COUNT(*) AS n FROM jobs').fetchone()['n']==0)
   check('no-credit-writes',db.execute('SELECT COUNT(*) AS n FROM credit_transactions').fetchone()['n']==0)
 result={'mode':args.mode,'source':str(source),'database':str(database.DB_PATH),'web_identity':'real legacy sessions' if args.mode=='legacy' else 'explicit local session identity injection; not SuperTokens E2E','checks':checks,'failed':[c['id'] for c in checks if not c['ok']],'network':'TestClient in-process only; no production writes or model calls'}

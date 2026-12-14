@@ -156,7 +156,13 @@ def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth
         db.execute("INSERT INTO concepts(id,name) VALUES(111,'保留历史原字节')")
         ledger.migrate_opening_balances(db, [1, 2])
         before = fingerprints(db)
-        assert before["tables"] == 89, before["tables"]
+        catalogue_tables = {row["name"] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'library_*'"
+        )}
+        assert catalogue_tables == {
+            "library_index", "library_index_changes", "library_static_state", "library_transcript_search",
+        }
+        assert before["tables"] - len(catalogue_tables) == 89, before["tables"]
 
     auth_status = client.get("/api/auth-status").json()
     assert auth_status["signup_bonus_amount"] == auth_status["signup_bonus_credits"] == 300
@@ -309,7 +315,7 @@ def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth
         assert count == 1
     for user in range(1, 7):
         balance(user)
-    print("89 表结构与 21 张历史表摘要不变，报价、验证赠分、分段预占／结算／退款和账本不变量通过。")
+    print("89 张既有表、4 张检索表的结构与 21 张历史表摘要不变，报价、验证赠分、分段预占／结算／退款和账本不变量通过。")
 
 
 if __name__ == "__main__":

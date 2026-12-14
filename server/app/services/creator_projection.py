@@ -26,6 +26,12 @@ from app.services import taxonomy
 MIN_LEAD_TO_MOVE = 2
 
 
+def catalogue_units(conn: sqlite3.Connection, creator_id: int) -> list[dict[str, Any]]:
+    return conn.execute("""SELECT id,bvid,source_type,knowledge_status,node_id
+        FROM library_current WHERE creator_id=? AND public_visible=1 ORDER BY id""",
+        (int(creator_id),)).fetchall()
+
+
 def _visible_units(conn: sqlite3.Connection, creator_id: int) -> list[dict[str, Any]]:
     """作者名下可见计数单元（复用 _visible_video_condition 口径）及其当前分类。"""
     from app.api.shared import _visible_video_condition
@@ -284,7 +290,7 @@ def filter_options(conn: sqlite3.Connection, creator_id: int) -> dict[str, Any]:
     严格区分 non_knowledge（显式判定）与 unclassified（无当前分类记录或记录为 unclassified）。
     """
     creator_id = int(creator_id)
-    units = _visible_units(conn, creator_id)
+    units = catalogue_units(conn, creator_id)
     domain_counts: dict[int, int] = {}
     non_knowledge_count = 0
     unclassified_count = 0

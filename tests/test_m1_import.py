@@ -208,6 +208,12 @@ def test_legacy_rows_survive_schema_upgrade_and_reuse(fixture):
     route = "/api/videos/transcript"
     assert client.post(route, json=source()).status_code == 200
     with database.get_db() as db:
+        triggers = db.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name GLOB 'library_track_*'").fetchall()
+        for row in triggers:
+            db.execute(f"DROP TRIGGER {row['name']}")
+        db.execute("DROP VIEW library_current")
+        for table in ("library_index", "library_index_changes", "library_static_state", "library_transcript_search"):
+            db.execute(f"DROP TABLE {table}")
         db.execute("ALTER TABLE transcripts DROP COLUMN content_hash")
         db.execute("ALTER TABLE bv_merge_state DROP COLUMN declared_page_count")
         original = db.execute("SELECT * FROM transcripts").fetchall()

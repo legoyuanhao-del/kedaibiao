@@ -56,7 +56,7 @@ def knowledge_taxonomy_tree(include_inactive: str = "0") -> dict[str, Any]:
         tree = taxonomy.get_tree(db, include_inactive=want_inactive)
         if not want_inactive:
             # 分类可见性统一：展示层套用动态口径（有内容节点 + 祖先；空 active 与废弃节点不显示）
-            visible = taxonomy.visible_node_ids(db, _visible_video_condition("v"))
+            visible = taxonomy.visible_node_ids(db, catalogue=True)
             tree = taxonomy.prune_tree_by_ids(tree, visible)
     return {"tree": tree, "feature_enabled": _feature_enabled()}
 
@@ -92,12 +92,10 @@ def knowledge_taxonomy_map_stats() -> dict[str, Any]:
             direct: dict[int, int] = {}
             for row in db.execute(
                 f"""
-                SELECT vc.node_id, COUNT(*) AS cnt
-                FROM video_classifications vc
-                JOIN videos v ON v.id = vc.video_id
-                WHERE vc.is_current = 1 AND vc.knowledge_status = 'knowledge' AND vc.node_id IS NOT NULL
-                  AND {_visible_video_condition('v')}
-                GROUP BY vc.node_id
+                SELECT node_id, COUNT(*) AS cnt
+                FROM library_current
+                WHERE public_visible=1 AND knowledge_status='knowledge' AND node_id IS NOT NULL
+                GROUP BY node_id
                 """
             ).fetchall():
                 direct[int(row["node_id"])] = int(row["cnt"])
@@ -483,7 +481,7 @@ def knowledge_creator_classification_map(creator_key: str) -> dict[str, Any]:
     """
     creator_id = _resolve_creator_id(creator_key)
     with get_db() as db:
-        units = creator_projection._visible_units(db, creator_id)
+        units = creator_projection.catalogue_units(db, creator_id)
         name_cache: dict[int, str | None] = {}
         mapping: dict[str, Any] = {}
         for unit in units:

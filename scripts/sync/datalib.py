@@ -15,7 +15,7 @@
 
 真实结构依据（第四轮复核后固定，见报告《第四轮返修报告》）：
 - 采用的业务基线：phase1 工作树 HEAD `a01baf1e`（已发布后台基线 `55e64ecb`），
-  建表语句见 `server/app/core/database.py`（82 张业务表，含独立 stage4_schema）。
+  建表语句见 `server/app/core/database.py`（86 张业务表，含 stage4_schema 与检索索引）。
 - 本机 `data/app.db`（2026-11-03 旧库，66 张表）只是开发样本，**不是**现役证据；
   它缺 `admin_sessions`、`account_email_changes`、`account_security_operations`、
   `account_username_claims`、`ledger_entries`、`ledger_holds`、`login_attempts`。
@@ -56,12 +56,12 @@ CATEGORIES = [
     {
         "key": "catalog", "purpose": "public", "localUse": "本地页面展示视频与UP主",
         "change": "行内容（标题/简介/分区/时长等）",
-        "tables": ["videos", "creators", "creator_tags", "creator_domain_projection"],
+        "tables": ["videos", "creators", "creator_tags", "creator_domain_projection", "library_index"],
     },
     {
         "key": "transcript", "purpose": "public", "localUse": "读服务展示/下载字幕原文",
         "change": "字幕表 content_text / segments_json 等全文内容",
-        "tables": ["transcripts"],
+        "tables": ["transcripts", "library_transcript_search"],
     },
     {
         "key": "summary", "purpose": "public", "localUse": "读服务展示全文梳理",
@@ -121,7 +121,7 @@ CATEGORIES = [
             "analysis_type_candidates", "type_gap_observations", "extraction_checks",
             "compare_annotations", "compare_drafts", "compare_runs", "comparisons",
             "prompt_results", "result_likes", "user_skeletons", "analysis_provenance",
-            "knowledge_point_embeddings",
+            "knowledge_point_embeddings", "library_index_changes", "library_static_state",
         ],
     },
 ]
@@ -161,6 +161,9 @@ CONTENT_EXCLUDE = {
                      "available_at", "error_code", "updated_at"),
     # 尝试记录只是"谁在第几次领到、何时过期"的进度流水
     "motion_attempts": None,
+    # Search projection repeats source transcript text, whose own hash already
+    # participates in the watermark. The full snapshot still checks all rows.
+    "library_transcript_search": None,
 }
 
 # 现役任务状态全集：逐个对过 server/app/services/motion_tasks.py（基线 a01baf1e）——
@@ -196,7 +199,10 @@ CONTENT_ROW_FILTER = {
 # 采用的业务基线（写进导出清单，便于对账"按哪一版规则/结构"）
 BASELINE_COMMIT = "a01baf1e"
 BASELINE_RELEASE = "55e64ecb"
-BASELINE_TABLE_COUNT = 82
+BASELINE_TABLE_COUNT = 86
+LIBRARY_INDEX_TABLES = frozenset({
+    "library_index", "library_index_changes", "library_static_state", "library_transcript_search",
+})
 
 TABLE_TO_CATEGORY = {t: c["key"] for c in CATEGORIES for t in c["tables"]}
 CATEGORY_BY_KEY = {c["key"]: c for c in CATEGORIES}
@@ -235,10 +241,15 @@ def assert_contract_covered(con: sqlite3.Connection, allow_partial: bool = False
         raise ContractDrift(
             "数据库出现未纳入数据合同的表，拒绝同步（先补 datalib.CATEGORIES）: "
             + ", ".join(audit["unknown"]))
-    if audit["absent"] and not allow_partial:
+    missing = list(audit["absent"])
+    # A fully pre-index snapshot remains restorable. An incomplete index
+    # schema is not a legitimate older snapshot.
+    if LIBRARY_INDEX_TABLES.issubset(missing):
+        missing = [name for name in missing if name not in LIBRARY_INDEX_TABLES]
+    if missing and not allow_partial:
         raise ContractDrift(
-            "数据库缺少合同表，无法确认是全量库: " + ", ".join(audit["absent"][:10])
-            + (" ..." if len(audit["absent"]) > 10 else ""))
+            "数据库缺少合同表，无法确认是全量库: " + ", ".join(missing[:10])
+            + (" ..." if len(missing) > 10 else ""))
     return audit
 
 

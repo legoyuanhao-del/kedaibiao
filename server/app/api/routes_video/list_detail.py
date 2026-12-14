@@ -6,8 +6,8 @@ from typing import Annotated
 from ..shared import *
 from .dashboard import _attach_new_classification
 from app.services.version_chain import current_official_sql
+from app.services import library_index
 from app.services.paragraph_summary import get_paragraph_summary_bundle
-from .library_filters import paragraph_present_expr, register_outline_reader
 
 router = APIRouter()
 
@@ -41,23 +41,17 @@ def _find_video_part(
     db, bvid: str, viewer: dict[str, Any] | None, p: int | None,
     content_fingerprint: str | None, *, with_fingerprint: bool = True,
 ) -> dict[str, Any] | None:
-    page_clause = "" if p is not None else f"AND NOT {_known_multipart_condition('v')}"
+    page_clause = "" if p is not None else "AND NOT i.is_multipart"
+    needs_fingerprint = with_fingerprint or content_fingerprint is not None
+    fingerprint_column = ", i.content_fingerprint" if needs_fingerprint else ""
     video = db.execute(
-        f"""SELECT v.*, c.name AS creator_name
-            FROM videos v LEFT JOIN creators c ON c.id=v.creator_id
-            WHERE v.bvid=? AND v.page_number=? {page_clause} AND {_readable_video_condition('v')}""",
+        f"""SELECT v.*, i.creator_name{fingerprint_column}
+            FROM library_current i JOIN videos v ON v.id=i.id
+            WHERE i.bvid=? AND i.page_number=? {page_clause} AND {library_index.readable()}""",
         (bvid, p if p is not None else 1, *_video_viewer_params(viewer)),
     ).fetchone()
-    if not video or (not with_fingerprint and content_fingerprint is None):
-        return video
-    transcript = db.execute(
-        "SELECT content_text, content_hash FROM transcripts WHERE video_id=? ORDER BY id DESC LIMIT 1",
-        (video["id"],),
-    ).fetchone()
-    fingerprint = _transcript_fingerprint(transcript)
-    if content_fingerprint is not None and content_fingerprint != fingerprint:
+    if video and content_fingerprint is not None and content_fingerprint != video["content_fingerprint"]:
         return None
-    video["content_fingerprint"] = fingerprint
     return video
 
 
@@ -93,39 +87,29 @@ def get_video_status_by_bvid(
     mid: str | None = None,
 ) -> dict[str, Any]:
     from app.services.creator_blocks import blocked_video, blocked_mid, MESSAGE
+
+    viewer = _current_user()
     with get_db() as db:
-        if blocked_video(db,bvid=bvid) or blocked_mid(db,mid):
-            return {'creator_blocked':True,'code':'CREATOR_BLOCKED','message':MESSAGE}
-    video = get_video_by_bvid(bvid, p, content_fingerprint)
-    vid = video["id"]
-    with get_db() as db:
-        has_transcript = db.execute(
-            "SELECT 1 FROM transcripts WHERE video_id = ? LIMIT 1", (vid,)
-        ).fetchone() is not None
-        has_quick = db.execute(
-            "SELECT 1 FROM summaries WHERE video_id = ? AND summary_type = 'quick' AND is_official=1 LIMIT 1", (vid,)
-        ).fetchone() is not None
-        has_formal = db.execute(
-            "SELECT 1 FROM summaries WHERE video_id = ? AND summary_type = 'formal' AND is_official=1 AND publication_status='published' AND TRIM(content_markdown)<>'' LIMIT 1", (vid,)
-        ).fetchone() is not None
-        has_analysis = db.execute(
-            f"SELECT 1 FROM analyses WHERE video_id = ? AND {current_official_sql('analyses')} LIMIT 1", (vid,)
-        ).fetchone() is not None
-        # 检查是否有B站官方结论（content_json里存了原始结论）
-        conclusion_row = db.execute(
-            "SELECT content_json FROM summaries WHERE video_id = ? AND summary_type = 'quick' AND model_provider = 'bilibili-official' AND is_official=1 LIMIT 1", (vid,)
-        ).fetchone()
-        has_conclusion = False
-        # 本项目 DB 行按列名取值（不是整数下标），原来的 [0] 会 KeyError 致 /status 500
-        cj_raw = conclusion_row["content_json"] if conclusion_row else None
-        if cj_raw:
-            try:
-                cj = __import__("json").loads(cj_raw)
-                has_conclusion = bool(cj.get("has_conclusion"))
-            except Exception:
-                pass
-    if not _is_admin() and is_row_non_knowledge(video):
-        has_transcript = has_quick = has_formal = has_analysis = has_conclusion = False
+        db.execute("BEGIN")
+        if blocked_video(db, bvid=bvid) or blocked_mid(db, mid):
+            return {'creator_blocked': True, 'code': 'CREATOR_BLOCKED', 'message': MESSAGE}
+        video = _find_video_part(db, bvid, viewer, p, content_fingerprint)
+        if not video:
+            raise HTTPException(status_code=404, detail="video not found")
+        vid = video["id"]
+        status = db.execute("""SELECT has_transcript,has_quick_record,has_formal_summary,has_analysis,
+                                    has_conclusion,non_knowledge,public_visible
+                               FROM library_current WHERE id=?""", (vid,)).fetchone()
+        part_count = db.execute(
+            f"""SELECT COUNT(*) AS count FROM library_current i WHERE i.bvid=? AND i.source_type!='merged'
+                AND {library_index.readable()}""", (bvid, *_video_viewer_params(viewer)),
+        ).fetchone()["count"]
+    allowed = _is_admin() or not status["non_knowledge"]
+    has_transcript, has_quick, has_formal, has_analysis, has_conclusion = (
+        bool(allowed and status[key]) for key in (
+            "has_transcript", "has_quick_record", "has_formal_summary", "has_analysis", "has_conclusion"
+        )
+    )
     return {
         "bvid": bvid,
         "page_number": video["page_number"],
@@ -139,7 +123,10 @@ def get_video_status_by_bvid(
         "has_merged_analysis": video["source_type"] == "merged" and (has_formal or has_analysis),
         "server_has_analysis": has_formal or has_analysis,
         "has_conclusion": has_conclusion,
-        **_merge_guidance(vid),
+        "merge_required": not status["public_visible"],
+        "creator_id": video["creator_id"],
+        "creator_name": video["creator_name"],
+        "part_count": part_count,
     }
 
 @router.get("/videos")
@@ -168,104 +155,39 @@ def list_videos(
     facets_only: bool = False,
     with_page: bool = False,
 ) -> Any:
+    from .library_cards import card_page
+
     facets_only = cards and facets_only
     with_facets = with_facets or facets_only
-    paragraph_expr = paragraph_present_expr('v')
-    # 与列表产物标志共用正式版/公开卡片规则，多项条件同时成立。
-    content_exprs = {
-        "transcript": "EXISTS(SELECT 1 FROM transcripts t WHERE t.video_id = v.id)",
-        "quick": paragraph_expr,
-        "formal": "EXISTS(SELECT 1 FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'')",
-        "analysis": f"EXISTS(SELECT 1 FROM analyses a WHERE a.video_id = v.id AND {current_official_sql('a')})",
+    content_columns = {
+        "transcript": "has_transcript", "quick": "has_quick_summary",
+        "formal": "has_formal_summary", "analysis": "has_analysis", "motion": "has_motion",
     }
     if status == "motion":
         content_status = ",".join(filter(None, [content_status, "motion"]))
-    content_exprs["motion"] = "library_has_motion(v.id)"
-    content_keys = set(token.strip() for token in (content_status or "").split(",") if token.strip())
-    if content_keys - content_exprs.keys():
+    content_keys = {token.strip() for token in (content_status or "").split(",") if token.strip()}
+    if content_keys - content_columns.keys():
         raise HTTPException(status_code=422, detail="未知的已有内容筛选项")
-    sql = """
-            SELECT v.*, c.name AS creator_name, ctp.video_type AS creator_default_video_type,
-                   ctp.source AS creator_default_source,
-                   ctp.confidence AS creator_default_confidence,
-               {type_expr} AS video_type,
-               v.sub_category,
-               (SELECT content_markdown FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'quick' AND s.is_official=1 ORDER BY s.id DESC LIMIT 1) AS summary,
-               library_has_motion(v.id) AS has_motion,
-               {paragraph_expr} AS has_quick_summary,
-               EXISTS(SELECT 1 FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'') AS has_formal_summary,
-               EXISTS(SELECT 1 FROM analyses a WHERE a.video_id = v.id AND {current_analysis}) AS has_analysis,
-               (SELECT COUNT(*) FROM analyses a WHERE a.video_id = v.id AND {current_analysis}) AS analysis_count,
-               EXISTS(SELECT 1 FROM transcripts t WHERE t.video_id = v.id) AS has_transcript
-        FROM videos v
-        LEFT JOIN creators c ON c.id = v.creator_id
-        LEFT JOIN creator_type_preferences ctp ON ctp.creator_id = c.id
-    """.format(type_expr=_video_type_expr("v"), paragraph_expr=paragraph_expr, current_analysis=current_official_sql("a"))
-    # 知识地图筛选（新增、只读）：按分析类型 / 学科节点（含子孙）过滤时才 JOIN 当前分类。
-    # analysis_type_id 多值：逗号分隔（如 "a,b,c"），OR 语义；去空白/去重/丢空串，
-    # 全空视为不筛选（与 node_id 共用 JOIN，多值仍只需要这一个 JOIN）。
-    # 上限 50 防一长串参数拖垮 SQLite 计划器。
-    type_ids: list[str] = []
-    if analysis_type_id:
-        seen: set[str] = set()
-        for raw_token in analysis_type_id.split(","):
-            token = raw_token.strip()
-            if token and token not in seen:
-                seen.add(token)
-                type_ids.append(token)
-    if len(type_ids) > 50:
-        type_ids = type_ids[:50]
-    if type_ids or node_id or with_facets:
-        sql += "\n        LEFT JOIN video_classifications vc ON vc.video_id = v.id AND vc.is_current = 1"
-    clauses: list[str] = []
+
+    clauses = ["v.public_visible = 1"]
     params: list[Any] = []
-    # U5：creator_id 子句不并入公共 clauses——UP 主聚合（with_creators）要跟随其余全部
-    # 筛选条件、但排除 creator_id 本身（facet 惯例：选中某 UP 主后仍能看到其他人的计数）。
     if q and q.strip():
         like = f"%{q.strip()}%"
+        matches = ["v.title LIKE ?", "v.bvid LIKE ?", "v.description LIKE ?", "v.creator_name LIKE ?"]
+        params.extend([like] * len(matches))
         if deep_search:
-            clauses.append(
-                """
-                (
-                  v.title LIKE ?
-                  OR v.bvid LIKE ?
-                  OR v.description LIKE ?
-                  OR c.name LIKE ?
-                  OR EXISTS(SELECT 1 FROM transcripts t WHERE t.video_id = v.id AND t.content_text LIKE ?)
-                )
-                """
-            )
-            params.extend([like, like, like, like, like])
-        else:
-            clauses.append(
-                """
-                (
-                  v.title LIKE ?
-                  OR v.bvid LIKE ?
-                  OR v.description LIKE ?
-                  OR c.name LIKE ?
-                )
-                """
-            )
-            params.extend([like, like, like, like])
+            matches.append("""EXISTS(SELECT 1 FROM library_transcript_search t
+                WHERE t.video_id=v.id AND t.content_text LIKE ?)""")
+            params.append(like)
+        clauses.append("(" + " OR ".join(matches) + ")")
     if video_type and video_type != "all":
-        clauses.append(f"{_video_type_expr('v')} = ?")
+        clauses.append("v.video_type = ?")
         params.append(video_type)
+    type_ids = list(dict.fromkeys(token.strip() for token in (analysis_type_id or "").split(",") if token.strip()))[:50]
     if type_ids:
-        # 多值 OR：IN 占位符写法与下方 node_id 过滤同模式（不拼字符串，防注入）。
         placeholders = ",".join("?" for _ in type_ids)
-        clauses.append(f"vc.analysis_type_id IN ({placeholders})")
+        clauses.append(f"v.analysis_type_id IN ({placeholders})")
         params.extend(type_ids)
-    if node_id:
-        # 子孙集合用 taxonomy_nodes.parent_id 递归求（54 个节点，内存算即可）；
-        # 未分类视频没有当前分类行，带学科过滤时自然不出现，正确。
-        with get_db() as db:
-            descendant_ids = _taxonomy_descendant_ids(db, int(node_id))
-        placeholders = ",".join("?" for _ in descendant_ids)
-        node_clause = f"vc.node_id IN ({placeholders})"
-    else:
-        descendant_ids = []
-        node_clause = None
     if sub_category and sub_category.strip():
         sub_value = sub_category.strip()
         if sub_value == "__unclassified__":
@@ -273,43 +195,18 @@ def list_videos(
         else:
             clauses.append("v.sub_category = ?")
             params.append(sub_value)
-    # 保留旧查询参数兼容。公开列表和聚合使用同一套正式资产判据。
-    clauses.append(_visible_video_condition("v"))
-    if status == "unanalysed":
-        clauses.append(f"NOT EXISTS(SELECT 1 FROM analyses a WHERE a.video_id = v.id AND {current_official_sql('a')})")
-    elif status == "analysed":
-        clauses.append(f"EXISTS(SELECT 1 FROM analyses a WHERE a.video_id = v.id AND {current_official_sql('a')})")
-    elif status == "needs_formal":
-        clauses.append("NOT EXISTS(SELECT 1 FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'')")
-    elif status == "has_formal":
-        clauses.append("EXISTS(SELECT 1 FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'')")
+    old_status = {
+        "unanalysed": "NOT v.has_analysis",
+        "analysed": "v.has_analysis",
+        "needs_formal": "NOT v.has_formal_summary",
+        "has_formal": "v.has_formal_summary",
+    }
+    if status in old_status:
+        clauses.append(old_status[status])
     for key in sorted(content_keys):
-        clauses.append(content_exprs[key])
+        clauses.append(f"v.{content_columns[key]} = 1")
     if content_keys and not _is_admin():
-        # 非知识内容对普通访客会清空这些标志，SQL 筛选不能把它假匹配出来。
-        clauses.append(f"NOT ({_non_knowledge_condition('v')})")
-
-    def _filtered_sql(include_creator: bool, include_node: bool = True,
-                      projection: str | None = None) -> tuple[str, list[Any]]:
-        """拼出"当前筛选条件"的完整子查询（不含排序/分页）。
-
-        include_creator=False 时排除 creator_id 子句，供 U5 的 UP 主聚合作 facet。
-        """
-        # 聚合只投影所需字段，避免为全量命中视频读取正文或计算全部产物。
-        s = sql if projection is None else "SELECT " + projection + " " + sql[sql.index("FROM videos v"):]
-        p = list(params)
-        all_clauses = list(clauses)
-        if include_node and node_clause:
-            all_clauses.append(node_clause)
-            p.extend(descendant_ids)
-        if include_creator and creator_id:
-            all_clauses.append("v.creator_id = ?")
-            p.append(creator_id)
-        if all_clauses:
-            s += " WHERE " + " AND ".join(all_clauses)
-        return s, p
-
-    # 仅枚举四种受支持顺序；旧值和未指定仍保持发布时间逆序。
+        clauses.append("NOT v.non_knowledge")
     orders = {
         "published": "CAST(NULLIF(v.published_at,'') AS INTEGER) DESC, v.saved_at DESC, v.id DESC",
         "published_asc": "CAST(NULLIF(v.published_at,'') AS INTEGER) ASC, v.saved_at ASC, v.id ASC",
@@ -319,67 +216,18 @@ def list_videos(
     order_sql = " ORDER BY " + orders.get(sort, orders["published"])
     safe_limit = max(1, min(500, int(limit or 50)))
     safe_offset = max(0, int(offset or 0))
-    # 多取一条用于判断 has_more，避免 COUNT
-    fetch_limit = safe_limit + 1
     with get_db() as db:
-        from app.services.library_motion import playable_video_ids
-        db.execute('BEGIN')
-        motion_ids = playable_video_ids(db) if not cards or "motion" in content_keys else None
-        if motion_ids is not None:
-            db.create_function('library_has_motion', 1, lambda video_id: int(video_id in motion_ids), deterministic=True)
-        register_outline_reader(db)
-        if cards:
-            from .library_cards import card_page
-            group = with_creators or with_facets
-            node_projection = ",vc.node_id" if node_clause or with_facets else ""
-            base_sql, base_params = _filtered_sql(not group, not group, projection=(
-                "v.id,v.creator_id,v.published_at,v.saved_at,c.name AS creator_name" + node_projection
-            ))
-            rows, total, creator_facets, node_facets = card_page(
-                db, base_sql, base_params, creator_id=creator_id if group else None,
-                descendants=descendant_ids if group and node_clause else None, order_sql=order_sql,
-                limit=fetch_limit, offset=safe_offset, with_creators=with_creators,
-                with_facets=with_facets, facets_only=facets_only, motion_ids=motion_ids,
-            )
-        else:
-            list_sql, list_params = _filtered_sql(include_creator=True)
-            rows = db.execute(list_sql + order_sql + " LIMIT ? OFFSET ?",
-                              (*list_params, fetch_limit, safe_offset)).fetchall()
-            creator_facets: list[Any] = []
-            total = None
-            node_facets: list[Any] = []
-            if with_creators or with_facets:
-                count_sql, count_params = _filtered_sql(True, projection="COUNT(*) AS total")
-                total = db.execute(count_sql, tuple(count_params)).fetchone()["total"]
-                # U5：在同一筛选条件上 GROUP BY creator 聚合；creator_name 由基础 SELECT 的
-                # LEFT JOIN creators 提供。与列表查询共用 _filtered_sql，判据不可能分叉。
-                facet_sql, facet_params = _filtered_sql(
-                    include_creator=False,
-                    projection="v.creator_id, c.name AS creator_name, CAST(NULLIF(v.published_at, '') AS INTEGER) AS published_at",
-                )
-                facet_sql = (
-                    "SELECT _c.creator_id AS id, _c.creator_name AS name, COUNT(*) AS video_count, MAX(_c.published_at) AS latest_published_at"
-                    " FROM (" + facet_sql + ") AS _c WHERE _c.creator_id IS NOT NULL"
-                    " GROUP BY _c.creator_id ORDER BY video_count DESC, _c.creator_name"
-                )
-                creator_facets = db.execute(facet_sql, tuple(facet_params)).fetchall()
-            if with_facets:
-                # 各主题候选省略主题自身，保留作者/类型/产物/搜索条件；计数向祖先累计。
-                topic_sql, topic_params = _filtered_sql(
-                    True, include_node=False, projection="v.id AS video_id, vc.node_id",
-                )
-                node_facets = db.execute(
-                    "WITH RECURSIVE ancestors(descendant_id, node_id) AS ("
-                    " SELECT id, id FROM taxonomy_nodes"
-                    " UNION SELECT a.descendant_id, n.parent_id FROM ancestors a"
-                    " JOIN taxonomy_nodes n ON n.id = a.node_id WHERE n.parent_id IS NOT NULL"
-                    "), matches AS (" + topic_sql + ")"
-                    " SELECT a.node_id, COUNT(DISTINCT m.video_id) AS count FROM matches m"
-                    " JOIN ancestors a ON a.descendant_id = m.node_id"
-                    " GROUP BY a.node_id ORDER BY a.node_id", tuple(topic_params),
-                ).fetchall()
+        db.execute("BEGIN")
+        descendants = _taxonomy_descendant_ids(db, int(node_id)) if node_id else None
+        base_sql = ("SELECT v.id,v.creator_id,v.published_at,v.saved_at,v.creator_name,v.node_id "
+                    "FROM library_current v WHERE " + " AND ".join(clauses))
+        rows, total, creator_facets, node_facets = card_page(
+            db, base_sql, params, creator_id=creator_id, descendants=descendants, order_sql=order_sql,
+            limit=safe_limit + 1, offset=safe_offset, with_creators=with_creators,
+            with_facets=with_facets, facets_only=facets_only, cards=cards,
+        )
         if rows:
-            _attach_new_classification(db, rows[:safe_limit])
+            _attach_new_classification(db, rows[:safe_limit], catalogue=True)
     for row in rows[:safe_limit]:
         row['has_motion'] = bool(row['has_motion'])
     # P7：非知识视频对普通用户只见状态——剥离正文/分析/卡片等内容字段（信息最小化）
@@ -404,7 +252,7 @@ def list_videos(
 @router.get("/videos/sub-categories")
 def list_sub_categories(video_type: str | None = None) -> list[str]:
     """返回指定大分类下的所有小分类名（用于前端两级筛选）。"""
-    visible = _visible_video_condition("v")
+    visible = "v.public_visible = 1"
     with get_db() as db:
         if video_type and video_type.strip():
             template_rows = db.execute(
@@ -421,7 +269,7 @@ def list_sub_categories(video_type: str | None = None) -> list[str]:
             video_rows = db.execute(
                 f"""
                 SELECT DISTINCT v.sub_category
-                FROM videos v
+                FROM library_current v
                 LEFT JOIN prompt_templates pt ON pt.video_type = v.sub_category
                 WHERE v.sub_category IS NOT NULL
                   AND v.sub_category != ''
@@ -444,7 +292,7 @@ def list_sub_categories(video_type: str | None = None) -> list[str]:
                   AND video_type != ''
                 UNION
                 SELECT DISTINCT sub_category
-                FROM videos v
+                FROM library_current v
                 WHERE sub_category IS NOT NULL
                   AND {visible}
                   AND sub_category != ''

@@ -3,20 +3,26 @@ from __future__ import annotations
 
 from ..shared import *
 from app.services import classification_v2, taxonomy
-from app.services.version_chain import current_official_sql
-from .library_filters import register_outline_reader, paragraph_present_expr
+from app.services import library_index
 
 router = APIRouter()
 
 
-def _attach_new_classification(db, rows: list[dict[str, Any]]) -> None:
+def _attach_new_classification(db, rows: list[dict[str, Any]], *, catalogue=False) -> None:
     """批量给视频行补 classification 子对象（新分类只读投影，无记录=unclassified）。
 
     字段命名与 GET /knowledge/videos/{key}/classification 单条接口保持一致；
     只读 video_classifications / taxonomy / analysis_types，不写任何分类数据。
     """
     ids = [int(r["id"]) for r in rows if r.get("id") is not None]
-    current = classification_v2.get_current_map(db, ids)
+    if catalogue and ids:
+        import json
+        indexed = db.execute("""SELECT id,knowledge_status,node_id,path_text,analysis_type_id
+            FROM library_current WHERE knowledge_status IS NOT NULL AND id IN (SELECT value FROM json_each(?))""",
+            (json.dumps(ids),)).fetchall()
+        current = {row["id"]: row for row in indexed}
+    else:
+        current = classification_v2.get_current_map(db, ids)
     type_ids = sorted({str(rec["analysis_type_id"]) for rec in current.values() if rec["analysis_type_id"]})
     type_names: dict[str, Any] = {}
     if type_ids:
@@ -62,17 +68,16 @@ def _attach_new_classification(db, rows: list[dict[str, Any]]) -> None:
 
 @router.get("/dashboard")
 def dashboard() -> dict[str, Any]:
-    type_expr = _video_type_expr("v")
     with get_db() as db:
-        register_outline_reader(db)
+        db.execute("BEGIN")
         video_rows = db.execute(
             f"""
-            SELECT {type_expr} AS video_type,
+            SELECT v.video_type,
                    COUNT(DISTINCT v.id) AS video_count,
                    COUNT(DISTINCT v.creator_id) AS creator_count,
                    MAX(v.saved_at) AS latest_saved_at
-            FROM videos v
-            WHERE {_visible_video_condition('v')}
+            FROM library_current v
+            WHERE v.public_visible=1
             GROUP BY video_type
             """
         ).fetchall()
@@ -81,7 +86,7 @@ def dashboard() -> dict[str, Any]:
             SELECT c.id, c.name, ctp.video_type AS default_video_type, COUNT(v.id) AS video_count
             FROM creators c
             LEFT JOIN creator_type_preferences ctp ON ctp.creator_id = c.id
-            LEFT JOIN videos v ON v.creator_id = c.id AND {_visible_video_condition('v')}
+            LEFT JOIN library_current v ON v.creator_id = c.id AND v.public_visible=1
             WHERE ctp.video_type IS NOT NULL
             GROUP BY c.id
             HAVING COUNT(v.id) > 0
@@ -90,15 +95,10 @@ def dashboard() -> dict[str, Any]:
         ).fetchall()
         recent_rows = db.execute(
             f"""
-            SELECT v.id, v.bvid, v.page_number, v.title, v.saved_at, c.name AS creator_name, {type_expr} AS video_type,
-                   {paragraph_present_expr('v')} AS has_quick_summary,
-                   EXISTS(SELECT 1 FROM summaries s WHERE s.video_id = v.id AND s.summary_type = 'formal' AND s.is_official=1 AND s.publication_status='published' AND TRIM(s.content_markdown)<>'') AS has_formal_summary,
-                   EXISTS(SELECT 1 FROM analyses a WHERE a.video_id = v.id AND {current_official_sql('a')}) AS has_analysis,
-                   (SELECT COUNT(*) FROM analyses a WHERE a.video_id = v.id AND {current_official_sql('a')}) AS analysis_count,
-                   EXISTS(SELECT 1 FROM transcripts t WHERE t.video_id = v.id) AS has_transcript
-            FROM videos v
-            LEFT JOIN creators c ON c.id = v.creator_id
-            WHERE {_visible_video_condition('v')}
+            SELECT v.id,v.bvid,v.page_number,v.title,v.saved_at,v.creator_name,v.video_type,
+                   v.has_quick_summary,v.has_formal_summary,v.has_analysis,v.analysis_count,v.has_transcript
+            FROM library_current v
+            WHERE v.public_visible=1
             ORDER BY v.saved_at DESC
             """
         ).fetchall()
@@ -132,7 +132,7 @@ def dashboard() -> dict[str, Any]:
     # /dashboard 返回体积敏感：只给 recent_videos 部分批量补新分类
     recent = [v for t in stats_by_type.values() for v in t.get("recent_videos", [])]
     with get_db() as db:
-        _attach_new_classification(db, recent)
+        _attach_new_classification(db, recent, catalogue=True)
     # P7：非知识视频对普通用户只见状态——recent_videos 内容字段剥离
     if not _is_admin():
         for row in recent:
