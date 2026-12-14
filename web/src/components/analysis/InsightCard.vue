@@ -1,5 +1,5 @@
 <script setup>
-// 核心洞见卡：强调框 / 大字引言
+// 核心洞见：用小标题与细线区分组件，正文沿用笔记阅读层级。
 import NestedChildren from './NestedChildren.vue'
 
 defineProps({
@@ -19,45 +19,9 @@ defineProps({
 </template>
 
 <style scoped>
-.insight-list { display: grid; gap: 10px; }
-.insight-item {
-  width: fit-content;
-  max-width: min(680px, 100%);
-  justify-self: center;
-  padding: 14px 20px;
-  border-top: 2px solid var(--pink, #fb7299);
-  border-bottom: 2px solid var(--ui-accent-line);
-  outline: 1px solid var(--paper-accent-line, #ffd4df);
-  outline-offset: 3px;
-  background: var(--ui-conclusion);
-  text-align: center;
-}
-.insight-statement {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 700;
-  line-height: 1.7;
-  color: var(--ui-conclusion-ink);
-}
-.insight-explanation {
-  margin: 6px 0 0;
-  font-size: 0.8125rem;
-  line-height: 1.65;
-  color: var(--paper-conclusion-ink, #61666d);
-}
-.insight-conditions {
-  margin: 6px 0 0;
-  font-size: 0.75rem;
-  color: var(--paper-conclusion-ink, #9499a0);
-}
-
-:global(html[data-theme="warm-paper"] .reader-shell .cc-type-insight_card > .insight-list > .insight-item) {
-  width: auto;
-  max-width: none;
-  justify-self: stretch;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  text-align: start;
-}
+.insight-list { display:grid; gap:12px; }
+.insight-item { min-width:0; padding:12px 16px; border-inline-start:2px solid var(--paper-contrast-ink,#745376); background:color-mix(in srgb,var(--ui-card,#fff) 94%,var(--paper-contrast-ink,#745376)); text-align:start; color:var(--ui-prose,var(--ui-text,#2e2924)); }
+.insight-statement { margin:0; font-size:.9375rem; font-weight:400; line-height:1.85; color:inherit; overflow-wrap:anywhere; white-space:pre-line; }
+.insight-explanation { margin:8px 0 0; font-size:.875rem; line-height:1.8; color:inherit; }
+.insight-conditions { margin:8px 0 0; font-size:.8125rem; line-height:1.75; color:var(--paper-contrast-ink,#745376); }
 </style>

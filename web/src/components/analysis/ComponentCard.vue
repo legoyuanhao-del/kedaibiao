@@ -1,4 +1,5 @@
 <script setup>
+import { CORRECTION_NOTES_TYPE, renderCorrectionNotes } from '@/utils/correctionNotes.js'
 import { MATRIX_READING_TITLE, componentReadingTitle } from '@/utils/componentReadingTitle.js'
 // 结构组件通用外壳：标题 / intro / 类型分发 / 降级 / source_refs。
 // 字段定义以 docs/task-kimi-component-render.md §3–§6 为准。
@@ -108,6 +109,10 @@ const itemsValid = computed(() => {
   return items.every((item) => item && typeof item === 'object' && required.every((f) => fieldPresent(item[f])))
 })
 
+const correctionHtml = computed(() => props.component.type === CORRECTION_NOTES_TYPE
+  ? renderCorrectionNotes(props.component.items)
+  : '')
+
 const introHtml = computed(() =>
   props.component?.intro_markdown ? renderMarkdownLite(props.component.intro_markdown) : '',
 )
@@ -134,7 +139,8 @@ function refText(ref) {
       <span class="cc-title">{{ visibleTitle }}</span>
     </header>
     <div v-if="introHtml" class="cc-intro" v-html="introHtml" />
-    <component :is="bodyComponent" v-if="bodyComponent && itemsValid" :component="component" />
+    <div v-if="correctionHtml" v-html="correctionHtml" />
+    <component :is="bodyComponent" v-else-if="bodyComponent && itemsValid" :component="component" />
     <div v-else-if="fallbackHtml" class="cc-fallback" v-html="fallbackHtml" />
     <footer v-if="refs.length" class="cc-refs">
       <span v-for="(ref, idx) in refs" :key="idx" class="cc-ref-chip">{{ refText(ref) }}</span>

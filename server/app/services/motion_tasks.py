@@ -43,7 +43,7 @@ def freeze(db,video_id):
     rows=db.execute(f'SELECT * FROM analyses a WHERE video_id=? AND {official_line_sql("a")}',(video_id,)).fetchall()
     return freeze_rows(video, rows, {row['id'] for row in public})
 
-def freeze_rows(video, rows, qualified_ids):
+def freeze_rows(video, rows, qualified_ids, *, fingerprint=None):
     """Shared source projection; batch readers supply the same public-qualified rows."""
     if not video or not qualified_ids: raise HTTPException(409,'current public official source unavailable')
     # The fixed CLI requires explicit published; only already-qualified legacy NULL
@@ -55,7 +55,7 @@ def freeze_rows(video, rows, qualified_ids):
             legacy_null_ids.append(row['id'])
             row['publication_status'] = 'published'
     try:
-        return exporter().prepare_package({'video':video,'analyses':rows},{'kind':'server-sqlite-transaction','captured_at':exporter().utc_now(),'limitation':'current official public source at capture; qualified legacy SQL NULL is effective-published in this input copy only','legacy_null_effective_published_analysis_ids':legacy_null_ids,'legacy_null_database_value':None},video['bvid'],video['page_number'])
+        return exporter().prepare_package({'video':video,'analyses':rows},{'kind':'server-sqlite-transaction','captured_at':exporter().utc_now(),'limitation':'current official public source at capture; qualified legacy SQL NULL is effective-published in this input copy only','legacy_null_effective_published_analysis_ids':legacy_null_ids,'legacy_null_database_value':None},video['bvid'],video['page_number'],fingerprint=fingerprint)
     except (ValueError,OSError) as exc:
         raise HTTPException(409,'source is not ready for motion input') from None
 
@@ -153,11 +153,16 @@ def create_task(data,user_id):
     request_hash=digest(encoded(data));now=time.time()
     with get_db() as db:
         db.execute('BEGIN IMMEDIATE')
+        local_intake = user_id is None
+        if local_intake:
+            # Recheck revocation under the same lock, including idempotent retries.
+            user_id = assert_active(db, data['agentId'])['created_by']
         old=db.execute('SELECT * FROM motion_tasks WHERE create_key=?',(data['createKey'],)).fetchone()
         if old:
             if old['request_hash']!=request_hash: raise HTTPException(409,'create key reused with different request')
             return receipt_row(old,db)
-        assert_active(db,data['agentId'])
+        if not local_intake:
+            assert_active(db,data['agentId'])
         if data.get('videoKey') is not None:
             from app.api.shared import _resolve_video_id
             video_id = _resolve_video_id(data['videoKey'])
@@ -169,7 +174,19 @@ def create_task(data,user_id):
             videos=db.execute(query,params).fetchall()
             if len(videos)!=1:raise HTTPException(409,'BV/page must identify exactly one video')
             video_id=videos[0]['id']
-        package=freeze(db,video_id);raw=encoded(package);ident=str(uuid.uuid4())
+        package=freeze(db,video_id)
+        if local_intake and data.get('machineAuditSha256'):
+            package['machineAuditSha256'] = data['machineAuditSha256']
+        raw=encoded(package);ident=str(uuid.uuid4())
+        if local_intake:
+            if digest(encoded(package['binding'])) != data['bindingSha256']:
+                raise HTTPException(409, {'code': 'MOTION_LOCAL_SOURCE_CHANGED'})
+            pending = db.execute("""SELECT id FROM motion_tasks WHERE agent_id=? AND video_id=?
+                AND mode='manual' AND status IN ('queued','retry_wait','leased','producing',
+                'produced','uploaded','validating','execution_unknown') LIMIT 1""",
+                (data['agentId'], video_id)).fetchone()
+            if pending:
+                raise HTTPException(409, {'code': 'MOTION_LOCAL_TASK_EXISTS', 'taskId': pending['id']})
         reserved=db.execute("SELECT count(*) AS n FROM motion_tasks WHERE video_id=? AND binding_json=? AND status IN ('queued','retry_wait','leased','producing','produced','uploaded','validating','execution_unknown','integrated')",(video_id,encoded(package['binding']))).fetchone()['n']
         if reserved>=100:raise HTTPException(409,'current source already has 100 motion tasks/artifacts; no new production scheduled')
         db.execute('INSERT INTO motion_tasks(id,video_id,bvid,page_number,agent_id,mode,input_json,input_sha256,binding_json,status,available_at,create_key,request_hash,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',

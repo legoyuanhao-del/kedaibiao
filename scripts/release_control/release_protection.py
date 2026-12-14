@@ -80,9 +80,15 @@ def file_pin(path):
     return {'sha256': h.hexdigest(), 'bytes': s.st_size, 'ino': s.st_ino}
 
 
+def json_limit(path):
+    # Register the new full point before retiring the oldest verified point.
+    # Only this index needs room for all three sets of per-file digests.
+    return 8*M if path == FULL_ROOT/'registry.json' else 4*M
+
+
 def read(path, owner=None):
     p = plain_path(path, owner)
-    need(p.stat().st_size <= 4*M, 'PROTECTION_JSON_SIZE')
+    need(p.stat().st_size <= json_limit(p), 'PROTECTION_JSON_SIZE')
     def pairs(rows):
         value = {}
         for k, v in rows:
@@ -106,7 +112,7 @@ def atomic(path, value):
     tmp = path.with_name(path.name + '.next')
     need(not os.path.lexists(tmp), 'PROTECTION_PENDING_WRITE')
     raw = canonical(value)
-    need(len(raw) <= 4*M, 'PROTECTION_JSON_SIZE')
+    need(len(raw) <= json_limit(path), 'PROTECTION_JSON_SIZE')
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'wb') as f:
         f.write(raw); f.flush(); os.fsync(f.fileno())

@@ -35,6 +35,8 @@ test('M3 短栏高度不会用自身底边循环缩短，窄屏移除内联高�
 test('M3 真实渲染计划：空结构保留文章；合法锚点只挂一次；过期组件不覆盖正文',async()=>{
   const dir=new URL('../../web/src/utils/',import.meta.url)
   const src=readFileSync(new URL('analysisComponents.js',dir),'utf8')
+    .replaceAll("'./correctionNotes.js'",JSON.stringify(new URL('correctionNotes.js',dir).href))
+    .replaceAll("'./noteInk.js'",JSON.stringify(new URL('noteInk.js',dir).href))
     .replaceAll("'./componentReadingTitle.js'",JSON.stringify(new URL('componentReadingTitle.js',dir).href))
     .replaceAll("'@/utils/analysisRender.js'",JSON.stringify(new URL('analysisRender.js',dir).href))
     .replaceAll("'@/utils/sha256.js'",JSON.stringify(new URL('sha256.js',dir).href))

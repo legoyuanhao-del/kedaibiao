@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize('case', ['authority', 'pipeline', 'visibility', 'http', 'alternate_headings', 'artifact_long_title', 'withdrawn_formal_slot', 'domain_limited_classification'])
+@pytest.mark.parametrize('case', ['authority', 'pipeline', 'typed_at_l1', 'typed_at_l1_without_summary', 'visibility', 'http', 'alternate_headings', 'artifact_long_title', 'withdrawn_formal_slot', 'domain_limited_classification'])
 def test_m2_contract(case, tmp_path):
     env = dict(PATH=os.environ['PATH'], HOME=str(tmp_path), TMPDIR=str(tmp_path),
                BLIH_DATA_DIR=str(tmp_path / 'data'), PYTHONPATH=str(ROOT / 'server'),
@@ -187,6 +187,83 @@ def run(case):
         from app.api.routes_knowledge import knowledge_video_classification
         assert knowledge_video_classification(str(vid))['completion_status']=='pending'
         print('authority passed')
+    elif case in ('typed_at_l1', 'typed_at_l1_without_summary'):
+        vid = video()
+        has_summary = case == 'typed_at_l1'
+        if has_summary:
+            summary(vid)
+        classification_id = classify(vid, n=root)
+        with get_db() as db:
+            assert a._assert_analysis_generation_gate(db, vid, require_knowledge=True)
+            db.execute("UPDATE analysis_types SET status='retired' WHERE type_id='m2-type'")
+            assert not cv.ready_for_typed_analysis(db, cv.get_current(db, vid))
+            db.execute("UPDATE analysis_types SET status='active' WHERE type_id='m2-type'")
+            db.execute("UPDATE taxonomy_nodes SET content_status='inactive' WHERE id=?", (root,))
+            assert not cv.ready_for_typed_analysis(db, cv.get_current(db, vid))
+            db.execute("UPDATE taxonomy_nodes SET content_status='active' WHERE id=?", (root,))
+        for status in ('non_knowledge', 'unclassified'):
+            other = video()
+            summary(other)
+            classify(other, status)
+            with get_db() as db:
+                try:
+                    a._assert_analysis_generation_gate(db, other, require_formal=True, require_knowledge=True)
+                    raise AssertionError('未归类及非知识视频不能进入专题')
+                except HTTPException as exc:
+                    assert exc.status_code == 409
+
+        quote = a.get_analysis_chain_quote(str(vid), 'typed')
+        assert quote['missing'] == (['B'] if has_summary else ['A', 'B'])
+        assert quote['required_credits'] == (7 if has_summary else 10)
+        assert 'A' in a.get_analysis_chain_quote(str(vid), 'standardize')['missing']
+        job_id = a.start_typed_analysis_chain(str(vid), payload={'quote_key': quote['quote_key']})['job_id']
+        provider = SimpleNamespace(name='fixture', model='fixture')
+        output = (
+            '## 一、观察\n\n这是经过确认的字幕正文，讲者说明了关键原因。\n'
+            '<<<CORRECTION_NOTES>>>\n'
+            '[{"kind":"uncertain","original":"字幕正文","explanation":"统计周期缺失。"}]'
+        )
+        async def formal_summary(video_id, metadata, transcript, job_id, **kwargs):
+            assert not has_summary
+            summary(video_id, status='candidate', job=job_id)
+            return {'formal_summary': {'content': '完整全文梳理'}, 'knowledge_points': {'count': 0}}
+
+        with (
+            patch.object(shared, '_generate_formal_summary_with_fields', new=formal_summary),
+            patch.object(a, '_maybe_classify_v2', side_effect=AssertionError('已有一级不得重分类')) as classifier,
+            patch.object(shared, 'chat_completion', new=AsyncMock(return_value=(output, provider))),
+            patch.object(shared, 'planned_provider', return_value=('fixture', 'fixture')),
+            patch.object(shared, '_check_and_supplement', return_value=('', {'supplemented': False})),
+            patch.object(shared.prompt_composer, 'compose_typed_writing', return_value={
+                'analysis_type_id': 'm2-type', 'analysis_type_name': '测试类型',
+                'final_prompt': 'fixture', 'final_hash': 'fixture', 'composition_id': None,
+            }),
+            patch.object(shared.prompt_composer, 'compose_staged_structuring_passes', return_value={
+                key: [] for key in ('relation_batches', 'semantic_batches', 'relation_candidates', 'semantic_candidates')
+            }),
+        ):
+            assert jobs.claim_next_jobs('m2-worker', 1)
+            jobs.execute_job(job_id, worker_id='m2-worker')
+            classifier.assert_not_called()
+        shared._set_request_user(user)
+        job = jobs.get_job(job_id)
+        assert job['status'] == 'succeeded', job
+        snapshot = a.get_analysis_chain_status(str(vid))
+        assert snapshot['overall_status'] == 'completed', snapshot
+        assert snapshot['steps']['classification']['status'] == 'pending'
+        with get_db() as db:
+            assert cv.get_current(db, vid)['id'] == classification_id
+            expected_holds = {'B': 'settled'} if has_summary else {'A': 'released', 'B': 'settled'}
+            holds = db.execute('SELECT segment,status FROM ledger_holds WHERE job_id=?', (job_id,)).fetchall()
+            assert {hold['segment']: hold['status'] for hold in holds} == expected_holds
+            assert db.execute("SELECT is_official FROM summaries WHERE video_id=? AND publication_status='published'", (vid,)).fetchone()['is_official']
+            result = db.execute(
+                "SELECT * FROM analyses WHERE video_id=? AND is_official=1 AND publication_status='published' AND version_status='current'",
+                (vid,),
+            ).fetchone()
+            assert result and '<<<CORRECTION_NOTES>>>' not in result['content_markdown']
+            assert json.loads(result['content_json'])['structure']['correction_notes'][0]['original'] == '字幕正文'
+        assert a.get_analysis_chain_quote(str(vid), 'typed')['existing']
     elif case == 'pipeline':
         calls=[]
         mode={'kind':'good'}

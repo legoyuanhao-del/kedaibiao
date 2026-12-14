@@ -1,5 +1,5 @@
 <script setup>
-// 概念集固定汇总在正文末尾。解释来自全局概念库；本轮只实现展示状态，
+// 概念集固定汇总在正文末尾。本篇语境独立于全局概念库定义，
 // 不在前端直接联网搜索。definition_* 是后续概念服务可直接提供的可选字段。
 import { computed, inject, ref } from 'vue'
 
@@ -38,7 +38,7 @@ function definitionState(item) {
     </div>
 
     <section v-if="active" class="concept-panel">
-      <div v-if="mobile" class="concept-reading-context">
+      <div class="concept-reading-context">
         <h4>{{ active.canonical_name }}</h4>
         <p><b>文中语境</b>{{ active.context }}</p>
         <p><b>重要性</b>{{ active.importance_reason }}</p>
@@ -48,17 +48,12 @@ function definitionState(item) {
         <i class="skeleton" /><i class="skeleton short" />
       </template>
       <template v-else-if="definitionState(active) === 'loaded'">
-        <h4 v-if="!mobile">{{ active.canonical_name }}</h4>
         <p v-if="mobile" class="concept-source">资料已加载</p>
         <p>{{ active.definition_snapshot }}</p>
         <a v-if="active.definition_source" :href="active.definition_source" target="_blank" rel="noreferrer">资料来源</a>
         <span v-else class="concept-source">{{ mobile ? '资料来源：此概念已有快照（未附来源）' : '资料来源：全局概念库' }}</span>
       </template>
-      <template v-else>
-        <h4 v-if="!mobile">{{ active.canonical_name }}</h4>
-        <p class="concept-empty">{{ mobile ? '暂无概念资料' : '暂未沉淀资料' }}</p>
-        <span class="concept-source">{{ mobile ? '概念资料尚未接入，以上为本篇原有内容' : '来源将在资料入库后显示' }}</span>
-      </template>
+      <p v-else-if="!active.context && !active.importance_reason" class="concept-empty">暂无概念资料</p>
     </section>
   </div>
 </template>

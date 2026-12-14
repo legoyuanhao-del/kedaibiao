@@ -1,7 +1,9 @@
+import { buildComponentDirectory, revealDirectoryTarget } from '@/utils/componentDirectory.js'
+import { readingCue } from '@/utils/readingCues.js'
 import { ref, watch, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, getCurrentInstance } from 'vue'
 
 // 从已渲染正文取标题，兼容 Markdown 与组件化专题；不解析或改写文章源。
-export function useReadingDirectory({ contentRef, enabled, sourceKey }) {
+export function useReadingDirectory({ contentRef, enabled, sourceKey, componentTargets }) {
   const entries = ref([])
   const currentId = ref('')
   const prefix = `reading-${getCurrentInstance()?.uid || 0}`
@@ -25,6 +27,14 @@ export function useReadingDirectory({ contentRef, enabled, sourceKey }) {
     currentId.value = (before.at(-1) || visible[0])?.id || ''
   }
   function read() {
+    const componentPlan = enabled.value && componentTargets?.value && contentRef.value
+      ? buildComponentDirectory(contentRef.value, prefix) : null
+    if (componentPlan) {
+      elements = componentPlan.elements
+      entries.value = componentPlan.entries
+      updateCurrent()
+      return
+    }
     elements = enabled.value ? [...(contentRef.value?.querySelectorAll('h1,h2,h3,h4,h5,h6') || [])]
       .filter(element => !element.closest('.raw-md, [data-reading-original], .mobile-original-material')) : []
     const minLevel = Math.min(...elements.map(element => Number(element.tagName.slice(1))))
@@ -59,26 +69,22 @@ export function useReadingDirectory({ contentRef, enabled, sourceKey }) {
     resizeObserver = new ResizeObserver(updateCurrent)
     resizeObserver.observe(contentRef.value)
   }
-  async function navigate(id) {
+  async function navigate(id, { highlight = false } = {}) {
     const visit = generation
     const target = elements.find(element => element.id === id)
     if (!target || !contentRef.value?.contains(target)) return
-    // 章节折起时先展开所属的一级章节，再定位小节。
-    for (const button of contentRef.value.querySelectorAll('.analysis-fold-toggle[aria-expanded="false"]')) {
-      const heading = button.closest('h2')
-      if (!heading || !(heading.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
-      const next = elements.find(element => element.tagName === 'H2' && (heading.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING))
-      if (!next || (target.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)) button.click()
-    }
-    for (let parent = target.parentElement; parent && parent !== contentRef.value; parent = parent.parentElement) {
-      if (parent.tagName === 'DETAILS') parent.open = true
-    }
+    revealDirectoryTarget(contentRef.value, target, elements)
     await nextTick()
     if (visit !== generation || !enabled.value || !contentRef.value?.contains(target)) return
     target.tabIndex = -1
-    target.focus({ preventScroll: true })
-    window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - offset()), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    // 目录连续跳读保留按钮焦点，键盘可直接 Tab 到下一个标签。
+    if (!document.activeElement?.closest('[data-reading-directory]')) target.focus({ preventScroll: true })
+    // 候选组件直接到达再聚焦，长文不会在滚动途中耗尽提示；普通章节沿用原来的滚动。
+    const componentTarget = componentTargets?.value && target.matches('section.component-card')
+    window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - offset()), behavior: componentTarget || highlight ? 'instant' : window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
     currentId.value = id
+    if (componentTarget) readingCue(target, 'focus')
+    if (highlight) readingCue(target, 'locate')
   }
   function start() {
     if (listening) return
@@ -96,7 +102,7 @@ export function useReadingDirectory({ contentRef, enabled, sourceKey }) {
     window.removeEventListener('scroll', updateCurrent)
     window.removeEventListener('resize', schedule)
   }
-  watch([contentRef, enabled, sourceKey], observe, { flush: 'post' })
+  watch([contentRef, enabled, sourceKey, () => componentTargets?.value], observe, { flush: 'post' })
   onMounted(start)
   onActivated(start)
   onDeactivated(stop)

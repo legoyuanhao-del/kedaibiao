@@ -104,5 +104,21 @@ const blocked=make({creator_blocked:true});await blocked.summary();await blocked
 check(blocked.count.server===1&&blocked.count.biliSummary===0&&blocked.count.biliTranscript===0,'屏蔽结果缓存且不回退B站');
 check(blocked.run('collectionState().disabled')&&blocked.run('collectionState().hint')==='该 UP 主已选择不被收录','屏蔽禁用收录并准确提示');
 check(blocked.run('missingReadingGuide({creator_blocked:true},"analysis",false).actions.length')===0,'屏蔽态无收录分析重试入口');
+// 从面板实际渲染取按钮，再经同一点击监听器操作模拟播放器。
+{
+  const {c,run}=make()
+  const player={currentTime:1,plays:0,async play(){this.plays++}}
+  c.document.querySelector=selector=>selector==='video'?player:null
+  const html=run(`renderLogicNotes({theme:'标题',structure:[{time:0,text:'开头'}],logic:'',claims:[],
+    sections:[{title:'论点',body:'根据',times:[544,753,963]}]})`)
+  const buttons=[...html.matchAll(/data-seek="(\d+)"/g)].map(m=>m[1])
+  assert.deepEqual(buttons,['0','544','753','963'])
+  for(const seek of buttons){
+    c.onReadingBodyClick({target:{closest:s=>s==='button[data-seek]'?{dataset:{seek}}:null},preventDefault(){}})
+    assert.equal(player.currentTime,Number(seek))
+  }
+  assert.equal(player.plays,4)
+}
+
 console.log(JSON.stringify({checks:checks.length,failed:checks.filter(x=>!x.pass),proofs,browser:false,network:'fixture VM only; no production writes'}))
 if(process.env.BLIH_READING_PROOF)writeFileSync(process.env.BLIH_READING_PROOF,JSON.stringify({checks,proofs},null,2))

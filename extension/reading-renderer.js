@@ -1,5 +1,89 @@
 var BlihReading = (function(exports) {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+	//#region web/src/utils/overview.js
+	function parseSummaryJson(value) {
+		if (!value) return null;
+		if (typeof value === "object") return value;
+		try {
+			return JSON.parse(value);
+		} catch {
+			return null;
+		}
+	}
+	function overviewSummaryData(formalSummary) {
+		const data = parseSummaryJson(formalSummary?.content_json);
+		return data?.["标准总结"] || data || {};
+	}
+	//#endregion
+	//#region web/src/utils/readingGuide.js
+	function locateQuotes(segments) {
+		let source = "";
+		const ranges = [];
+		for (const seg of segments) {
+			const text = String(seg?.text ?? seg?.content ?? "").replace(/\s/g, "");
+			if (!text) continue;
+			ranges.push({
+				offset: source.length,
+				start: seg.start ?? seg.from
+			});
+			source += text;
+		}
+		return (quote) => {
+			if (typeof quote !== "string" || quote.length < 6 || quote.length > 48) return null;
+			const offset = source.indexOf(quote);
+			if (offset < 0 || source.lastIndexOf(quote) !== offset) return null;
+			const value = ranges.findLast((item) => item.offset <= offset)?.start;
+			return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+		};
+	}
+	function readingGuide(summary, transcript, merged = false) {
+		const data = overviewSummaryData(summary);
+		const guide = data?.reading_guide;
+		const md = String(summary?.content_markdown || "").trim();
+		if (!Array.isArray(guide?.titles) || !md.startsWith("## ") || /^\s*(?:```|~~~)/m.test(md)) return null;
+		if ([
+			"主题",
+			"视频结构",
+			"逻辑来源",
+			"核心论点"
+		].some((k) => typeof data[k] !== "string" || !data[k].trim())) return null;
+		const headings = [...md.matchAll(/^##[ \t]+([^\r\n]+)/gm)];
+		if (!headings.length || headings.length !== guide.titles.length || headings.some((h, i) => h[1].trim() !== guide.titles[i])) return null;
+		const segments = parseSummaryJson(transcript?.segments_json);
+		const locate = locateQuotes(!(transcript?.content_hash && summary.source_transcript_hash && transcript.content_hash !== summary.source_transcript_hash) && !merged && Array.isArray(segments) ? segments : []);
+		const sections = headings.map((h, i) => {
+			const quotes = guide.sources?.[i];
+			const times = Array.isArray(quotes) ? quotes.slice(0, 3).map(locate).filter(Number.isFinite) : [];
+			return {
+				title: h[1].trim(),
+				body: md.slice(h.index + h[0].length, headings[i + 1]?.index).trim(),
+				times: [...new Set(times)].sort((a, b) => a - b)
+			};
+		});
+		if (sections.some((s) => !s.body)) return null;
+		const split = (key, sep) => data[key].split(sep).map((x) => x.trim()).filter(Boolean);
+		const labels = split("视频结构", "→");
+		const lines = split("核心论点", /\r?\n/);
+		const structure = labels.map((text, i) => ({
+			text,
+			time: guide.structure?.length === labels.length ? locate(guide.structure[i]) : null
+		}));
+		const claims = lines.map((text, i) => {
+			const target = guide.claims?.length === lines.length ? guide.claims[i] : null;
+			return {
+				text,
+				target: Number.isInteger(target) && sections[target] ? target : null
+			};
+		});
+		return {
+			theme: data.主题,
+			logic: data.逻辑来源,
+			structure,
+			claims,
+			sections
+		};
+	}
+	//#endregion
 	//#region web/src/utils/motionContentFrameworks.js
 	var motionContentFrameworks_default = {
 		"motion-picture-form/v1": "930925fe3138f1df7837a5d0f1e75508f8d8e6c693e1ef7bf9d91a62f1641d4a",
@@ -154,9 +238,149 @@ var BlihReading = (function(exports) {
 		return dynamicMotionCandidates(items, analysisId).filter((item) => item.articleSha256 === articleSha256 && item.components.every((c) => Object.hasOwn(componentFingerprints, c.componentId) && componentFingerprints[c.componentId] === c.sha256));
 	}
 	//#endregion
+	//#region web/src/utils/correctionNotes.js
+	const CORRECTION_NOTES_TYPE = "correction_notes";
+	const CORRECTION_NOTES_TITLE = "校对与纠错";
+	const labels$1 = {
+		correction: "纠正",
+		uncertain: "待核实"
+	};
+	function normalizeNotes(notes) {
+		if (!Array.isArray(notes)) return [];
+		return notes.filter((note) => typeof note?.kind === "string" && Object.hasOwn(labels$1, note.kind) && typeof note.original === "string" && note.original.trim() && typeof note.explanation === "string" && note.explanation.trim()).slice(0, 3).map(({ kind, original, explanation }) => ({
+			kind,
+			original: original.trim(),
+			explanation: explanation.trim()
+		}));
+	}
+	function correctionNotesCard(structure) {
+		if (structure?.status && !["completed", "partial"].includes(structure.status)) return null;
+		const items = normalizeNotes(structure?.correction_notes);
+		return items.length ? {
+			type: CORRECTION_NOTES_TYPE,
+			title: CORRECTION_NOTES_TITLE,
+			items
+		} : null;
+	}
+	function escapeText(value) {
+		return value.replace(/[&<>"']/g, (char) => ({
+			"&": "&amp;",
+			"<": "&lt;",
+			">": "&gt;",
+			"\"": "&quot;",
+			"'": "&#39;"
+		})[char]);
+	}
+	function renderCorrectionNotes(items) {
+		const notes = normalizeNotes(items);
+		if (!notes.length) return "";
+		return `<ul class="correction-notes">${notes.map(({ kind, original, explanation }) => `
+    <li class="correction-note">
+      <span class="correction-kind correction-kind-${kind === "uncertain" ? "uncertain" : "correction"}">${labels$1[kind]}</span>
+      <dl><dt>字幕原话</dt><dd>${escapeText(original)}</dd><dt>说明</dt><dd>${escapeText(explanation)}</dd></dl>
+    </li>`).join("")}</ul>`;
+	}
+	//#endregion
+	//#region web/src/utils/noteInk.js
+	const labels = {
+		thesis: "全文主旨",
+		summary: "段落小结",
+		key: "重要信息",
+		term: "核心概念"
+	};
+	const ranks = [
+		"thesis",
+		"summary",
+		"key",
+		"term"
+	];
+	function resolveNoteInk(source, markdown, components) {
+		let json = source?.content_json;
+		if (typeof json === "string") try {
+			json = JSON.parse(json);
+		} catch {
+			return [];
+		}
+		const st = json?.structure;
+		if (st?.status !== "completed" || !Array.isArray(st.note_marks)) return [];
+		const lines = markdown.replaceAll("**", "");
+		const ink = [];
+		for (const kind of ranks.slice(0, 3)) for (const mark of st.note_marks.slice(0, 64)) {
+			const text = mark?.excerpt;
+			if (mark?.kind !== kind || typeof text !== "string" || text.length < 8 || text.length > 128 || !lines.includes(text) || lines.indexOf(text) !== lines.lastIndexOf(text) || ink.some((item) => item.excerpt === text)) continue;
+			ink.push({
+				kind,
+				excerpt: text
+			});
+		}
+		for (const c of components || []) {
+			if (c.type !== "concept_collection" || !Array.isArray(c.items)) continue;
+			for (const item of c.items) {
+				const text = item?.canonical_name;
+				if (typeof text === "string" && text.trim().length >= 2 && text.length <= 30 && lines.includes(text) && !ink.some((x) => x.excerpt === text)) ink.push({
+					kind: "term",
+					excerpt: text
+				});
+			}
+		}
+		return ink.slice(0, 64);
+	}
+	function applyNoteInk(root, ink) {
+		if (!root?.ownerDocument || !Array.isArray(ink) || !ink.length) return;
+		if (root.querySelector(".note-ink")) return;
+		const doc = root.ownerDocument;
+		const blocks = root.querySelectorAll("h3, h4, p, li, dd, .cc-text, .gp-node, .gc-row > div, .ev-claim, blockquote");
+		const used = /* @__PURE__ */ new Map();
+		for (const block of blocks) {
+			if (block.closest(".note-appendix, .cc-head, .cc-type-evidence_check, pre, button, .cc-fallback") || block.querySelector("p, li, dd, .cc-text, button, code, a, .time-link")) continue;
+			const text = block.textContent;
+			const ranges = [];
+			for (const { kind, excerpt } of ink) {
+				if (!ranks.includes(kind) || !excerpt || (used.get(excerpt) || 0) >= (kind === "term" ? 3 : 1)) continue;
+				const start = text.indexOf(excerpt);
+				if (start < 0) continue;
+				const end = start + excerpt.length;
+				if (ranges.some((r) => r.start < end && start < r.end)) continue;
+				used.set(excerpt, (used.get(excerpt) || 0) + 1);
+				ranges.push({
+					start,
+					end,
+					kind
+				});
+			}
+			if (!ranges.length) continue;
+			const walker = doc.createTreeWalker(block, 4);
+			let offset = 0;
+			const nodes = [];
+			while (walker.nextNode()) {
+				const node = walker.currentNode;
+				nodes.push({
+					node,
+					offset,
+					end: offset + node.length
+				});
+				offset += node.length;
+			}
+			ranges.sort((a, b) => b.start - a.start);
+			for (const entry of nodes) for (const r of ranges) {
+				const start = Math.max(entry.offset, r.start);
+				const end = Math.min(entry.end, r.end);
+				if (start >= end) continue;
+				const slice = entry.node.splitText(start - entry.offset);
+				slice.splitText(end - start);
+				const span = doc.createElement("span");
+				span.className = "note-ink ink-" + r.kind + (start === r.start ? " ink-first" : "");
+				span.title = labels[r.kind];
+				slice.replaceWith(span);
+				span.append(slice);
+			}
+		}
+	}
+	//#endregion
 	//#region web/src/utils/componentReadingTitle.js
 	const MATRIX_READING_TITLE = "要点对比";
 	function componentReadingTitle(component, currentTitle) {
+		if (component?.type === "role_relation" && !component.coverage && currentTitle === "角色职责") return "人物与立场";
 		if (component?.type === "attribute_matrix" && typeof currentTitle === "string" && /^【?(?:属性矩阵|要点对比)】?$/.test(currentTitle.trim())) return MATRIX_READING_TITLE;
 		return currentTitle;
 	}
@@ -1101,31 +1325,23 @@ var BlihReading = (function(exports) {
 	}
 	//#endregion
 	//#region web/src/utils/analysisComponents.js
-	function getStructureComponents(source) {
-		const raw = source?.content_json;
-		if (!raw) return null;
-		let parsed = raw;
-		if (typeof raw === "string") try {
-			parsed = JSON.parse(raw);
+	function getStructure(source) {
+		let parsed = source?.content_json;
+		if (typeof parsed === "string") try {
+			parsed = JSON.parse(parsed);
 		} catch {
 			return null;
 		}
-		const structure = parsed?.structure;
-		if (!structure || structure.status !== "completed") return null;
-		const components = Array.isArray(structure.components) ? structure.components.filter((c) => c && typeof c === "object") : [];
+		return parsed?.structure ?? null;
+	}
+	function getStructureComponents(source) {
+		const structure = getStructure(source);
+		if (structure?.status !== "completed") return null;
+		const components = Array.isArray(structure.components) ? structure.components.filter((c) => c && typeof c === "object" && c.type !== "correction_notes") : [];
 		return components.length ? components : null;
 	}
-	function getStructureInlineQuotes(source) {
-		const raw = source?.content_json;
-		if (!raw) return [];
-		let parsed = raw;
-		if (typeof raw === "string") try {
-			parsed = JSON.parse(raw);
-		} catch {
-			return [];
-		}
-		const structure = parsed?.structure;
-		if (!structure || structure.status !== "completed") return [];
+	function getStructureInlineQuotes(structure) {
+		if (structure?.status !== "completed") return [];
 		return Array.isArray(structure.inline_quotes) ? structure.inline_quotes.filter((quote) => quote && typeof quote === "object") : [];
 	}
 	function decorateInlineQuotes(text, absoluteStart, quotes) {
@@ -1168,6 +1384,11 @@ var BlihReading = (function(exports) {
 		"insight_card"
 	]);
 	function hideUncoveredRelationInReading(source, component) {
+		if (component?.type === "role_relation" && component.coverage == null) {
+			const excerpt = component.anchor?.excerpt;
+			const md = source?.content_markdown || "";
+			if (typeof excerpt === "string" && excerpt.trim() && md.includes(excerpt) && md.indexOf(excerpt) === md.lastIndexOf(excerpt) && Array.isArray(component.items) && component.items.length >= 2 && new Set(component.items.map((row) => String(row?.role_name ?? "").trim())).size === component.items.length && component.items.every((row) => typeof row?.role_name === "string" && row.role_name.trim() && md.includes(row.role_name.trim()) && typeof row?.function === "string" && row.function.trim())) return false;
+		}
 		return structureMode(source) === "full_pipeline" && COVERAGE_REPLACEABLE_TYPES.has(component?.type) && component?.type !== "insight_card";
 	}
 	async function verifyArticleHash(markdown, components) {
@@ -1248,21 +1469,35 @@ var BlihReading = (function(exports) {
 	}
 	async function buildComponentPlan(source) {
 		const md = String(source?.content_markdown || "");
-		if (!md.trim()) return null;
+		const structure = getStructure(source);
+		const correctionCard = correctionNotesCard(structure);
+		const correctionTail = correctionCard ? [correctionCard] : [];
+		if (!md.trim()) return correctionCard ? {
+			segments: [],
+			tail: correctionTail,
+			fallbacks: []
+		} : null;
 		const components = getStructureComponents(source);
-		const inlineQuotes = getStructureInlineQuotes(source);
-		if (!components && !inlineQuotes.length) return null;
+		const inlineQuotes = getStructureInlineQuotes(structure);
+		const ink = resolveNoteInk(source, md, components);
+		if (!components && !inlineQuotes.length && !ink.length) return correctionCard ? {
+			legacyBody: true,
+			tail: correctionTail,
+			fallbacks: []
+		} : null;
 		if (components && !await verifyArticleHash(md, components)) return {
 			bodyOnly: true,
-			markdown: decorateInlineQuotes(md, 0, inlineQuotes)
+			markdown: decorateInlineQuotes(md, 0, inlineQuotes),
+			tail: correctionTail
 		};
 		if (!components) return {
 			segments: [{
 				kind: "md",
 				text: decorateInlineQuotes(md, 0, inlineQuotes)
 			}],
-			tail: [],
-			fallbacks: []
+			tail: correctionTail,
+			fallbacks: [],
+			ink
 		};
 		const headings = scanHeadings(md);
 		const mounts = [];
@@ -1284,7 +1519,7 @@ var BlihReading = (function(exports) {
 			});
 		}
 		const acceptedRanges = [];
-		const byStart = entries.filter((e) => e.coverage).sort((a, b) => a.coverage.start - b.coverage.start || a.index - b.index);
+		const byStart = entries.filter((e) => e.coverage && e.component.type !== "role_relation").sort((a, b) => a.coverage.start - b.coverage.start || a.index - b.index);
 		let maxEnd = -1;
 		for (const entry of byStart) {
 			if (entry.coverage.start < maxEnd) {
@@ -1296,6 +1531,10 @@ var BlihReading = (function(exports) {
 			acceptedRanges.push(entry.coverage);
 		}
 		for (const entry of entries) {
+			if (entry.component.type === "role_relation" && !entry.hidden) {
+				tail.push(entry.component);
+				continue;
+			}
 			if (entry.coverage) {
 				mounts.push({
 					position: entry.coverage.start,
@@ -1345,9 +1584,12 @@ var BlihReading = (function(exports) {
 			kind: "md",
 			text: rest
 		});
+		tail.sort((a, b) => Number(b.type === "role_relation") - Number(a.type === "role_relation"));
+		if (correctionCard) tail.push(correctionCard);
 		return {
 			segments,
 			tail,
+			ink,
 			fallbacks: fallbacks.filter((f) => f.html.trim())
 		};
 	}
@@ -1428,6 +1670,11 @@ var BlihReading = (function(exports) {
 		stock_holdings_summary: "股票与投资建议"
 	};
 	const REQUIRED = {
+		[CORRECTION_NOTES_TYPE]: [
+			"kind",
+			"original",
+			"explanation"
+		],
 		insight_card: ["statement"],
 		causal_chain: [
 			"label",
@@ -1581,9 +1828,9 @@ var BlihReading = (function(exports) {
 		const id = `cc-concepts-${++serial}`;
 		return `<div class="cc-concept-buttons" aria-label="关键概念">${component.items.map((item, index) => `<button type="button" class="cc-concept-button" data-cc-action="concept" data-concept-index="${index}" aria-expanded="false" aria-controls="${id}-${index}">${esc(item.canonical_name)}${Array.isArray(item.aliases) && item.aliases.length ? `<small>${item.aliases.map(esc).join(" / ")}</small>` : ""}</button>`).join("")}</div>${component.items.map((item, index) => {
 			const state = item.definition_status === "loading" ? "loading" : valueText(item.definition_snapshot).trim() ? "loaded" : "missing";
-			const definition = state === "loading" ? "<p class=\"cc-concept-status\" role=\"status\">正在加载资料</p>" : state === "loaded" ? textBlock(item.definition_snapshot) : "<p class=\"cc-concept-status\">暂未沉淀资料</p>";
+			const definition = state === "loading" ? "<p class=\"cc-concept-status\" role=\"status\">正在加载资料</p>" : state === "loaded" ? textBlock(item.definition_snapshot) : "";
 			const href = safeHref$1(item.definition_source);
-			const source = state === "loaded" ? href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">资料来源</a>` : field("资料来源", present(item.definition_source) ? item.definition_source : "全局概念库") : state === "missing" ? "<p class=\"cc-concept-source\">来源将在资料入库后显示</p>" : "";
+			const source = state === "loaded" ? href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">资料来源</a>` : field("资料来源", present(item.definition_source) ? item.definition_source : "全局概念库") : "";
 			return `<section id="${id}-${index}" class="cc-concept-panel" data-concept-panel="${index}" data-definition-state="${state}" hidden><h4>${esc(item.canonical_name)}</h4>${Array.isArray(item.aliases) && item.aliases.length ? field("别名", item.aliases.join(" / ")) : ""}${field("文中语境", item.context)}${field("为什么重要", item.importance_reason)}${definition}${source}</section>`;
 		}).join("")}`;
 	}
@@ -1597,19 +1844,20 @@ var BlihReading = (function(exports) {
 		switch (component.type) {
 			case "insight_card": return `<div class="cc-insights">${items.map((item, i) => `<article class="cc-insight"><blockquote>${esc(item.statement)}</blockquote>${present(item.explanation) ? textBlock(item.explanation, "cc-explanation") : ""}${field("适用条件", item.conditions)}${nested(component, item, i, options)}</article>`).join("")}</div>`;
 			case "causal_chain": return `<ol class="cc-causal">${items.map((item, i) => `<li><div class="cc-causal-heading"><span class="cc-order">${i + 1}</span><h4>${esc(item.label)}</h4></div><div class="cc-causal-fields">${field("起因", item.input_or_cause)}<span class="cc-direction" aria-label="因果方向向下">↓</span>${field("机制", item.mechanism)}<span class="cc-direction" aria-label="因果方向向下">↓</span>${field("结果", item.result)}${field("成立条件", item.conditions)}</div>${nested(component, item, i, options)}</li>`).join("")}</ol>`;
-			case "timeline": return `<ol class="cc-timeline">${items.map((item, i) => `<li><div class="cc-time-rail" aria-hidden="true"></div><div class="cc-time-content"><div class="cc-time-stage">${esc(item.time_or_stage)}</div><h4>${esc(item.title)}</h4>${textBlock(item.description)}${field("背景", item.background)}${field("转折", item.turning_point)}${field("影响", item.impact)}</div>${nested(component, item, i, options)}</li>`).join("")}</ol>`;
+			case "timeline": return `<ol class="cc-timeline">${items.map((item, i) => `<li><div class="cc-time-rail" aria-hidden="true"></div><div class="cc-time-content"><div class="cc-time-stage">${esc(item.time_or_stage)}</div>${item.title === item.time_or_stage ? "" : `<h4>${esc(item.title)}</h4>`}${textBlock(item.description)}${field("背景", item.background)}${field("转折", item.turning_point)}${field("影响", item.impact)}</div>${nested(component, item, i, options)}</li>`).join("")}</ol>`;
 			case "process_steps": return `<ol class="cc-steps">${items.map((item, i) => `<li><span class="cc-step-number">${esc(item.step_no)}</span><div class="cc-step-body"><h4>${esc(item.title)}</h4>${textBlock(item.action)}${field("目标", item.goal)}${field("产出", item.result)}${field("注意", item.cautions, "cc-caution")}</div>${nested(component, item, i, options)}</li>`).join("")}</ol>`;
 			case "attribute_matrix": return matrixHtml(component, options);
-			case "role_relation": return `<div class="cc-roles">${items.map((item, i) => `<article class="cc-role"><header><h4>${esc(item.role_name)}</h4>${present(item.identity) ? `<span class="cc-role-identity">${esc(item.identity)}</span>` : ""}</header>${field("职责", item.function)}${field("输入", item.inputs)}${field("输出", item.outputs)}${roleRelations(item.relations)}${nested(component, item, i, options)}</article>`).join("")}</div>`;
+			case "role_relation": return `<div class="cc-roles">${items.map((item, i) => `<article class="cc-role"><header><h4>${esc(item.role_name)}</h4>${present(item.identity) ? `<span class="cc-role-identity">${esc(item.identity)}</span>` : ""}</header>${field(component.coverage ? "职责" : "作用与立场", item.function)}${field("输入", item.inputs)}${field("输出", item.outputs)}${roleRelations(item.relations)}${nested(component, item, i, options)}</article>`).join("")}</div>`;
 			case "evidence_check": return `<div class="cc-evidence-list">${items.map((item, i) => {
 				const [label, kind] = STATUS[valueText(item.status).trim()] || [valueText(item.status) || "未知", "unknown"];
 				return `<article class="cc-evidence cc-evidence-${kind}"><span class="cc-evidence-state">${esc(label)}</span><h4>${esc(item.claim)}</h4>${field("依据与说明", item.explanation)}${field("证据", item.evidence)}${field("来源", item.source)}${field("局限", item.limitations)}${nested(component, item, i, options)}</article>`;
 			}).join("")}</div>`;
 			case "paired_cards":
 			case "generic_contrast": return pairHtml(component, options);
+			case CORRECTION_NOTES_TYPE: return renderCorrectionNotes(items);
 			case "concept_collection": return conceptHtml(component);
 			case "generic_progression": return `<ol class="cc-progression">${items.map((item, i) => `<li><span class="cc-progression-order">${i + 1}</span><div><h4>${esc(item.title)}</h4>${textBlock(item.content)}</div></li>`).join("")}</ol>`;
-			case "generic_parallel": return `<div class="cc-parallel">${items.map((item) => `<article><h4>${esc(item.object_name)}</h4><dl>${item.fields.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${textBlock(f.content)}</dd></div>`).join("")}</dl></article>`).join("")}</div>`;
+			case "generic_parallel": return `<div class="cc-parallel">${items.map((item) => `<article><h4>${esc(item.object_name)}</h4><dl>${item.fields.map((f) => `<div>${f.label === "说明" && item.fields.length === 1 ? "" : `<dt>${esc(f.label)}</dt>`}<dd>${textBlock(f.content)}</dd></div>`).join("")}</dl></article>`).join("")}</div>`;
 			case "stock_holdings_summary": return `<div class="cc-assets">${items.map((item) => {
 				const state = item.position_status === "持仓/已操作" ? ["持仓/已操作", "holding"] : item.position_status === "非持仓建议" ? ["非持仓建议", "recommendation"] : [present(item.position_status) ? valueText(item.position_status) : "状态未说明", "unknown"];
 				return `<article class="cc-asset"><header><h4>${esc(item.stock_name)}</h4><span class="cc-position cc-position-${state[1]}">${esc(state[0])}</span></header>${field("代码", item.stock_code)}${field("板块", item.sector)}${field("逻辑与估值", item.investment_logic)}${field("本期操作", item.period_change)}${field("预期与风险", item.outlook_risk)}</article>`;
@@ -1846,17 +2094,6 @@ var BlihReading = (function(exports) {
 		return html.join("");
 	}
 	//#endregion
-	//#region web/src/utils/overview.js
-	function parseSummaryJson(value) {
-		if (!value) return null;
-		if (typeof value === "object") return value;
-		try {
-			return JSON.parse(value);
-		} catch {
-			return null;
-		}
-	}
-	//#endregion
 	//#region web/src/utils/paragraphDisplay.js
 	function stripParagraphLead(markdown) {
 		const raw = String(markdown || "");
@@ -1915,7 +2152,7 @@ var BlihReading = (function(exports) {
 		"\"": "&quot;",
 		"'": "&#39;"
 	})[c]);
-	const wrap = (html) => `<div class="blih-reading-content"><div class="reading-prose">${html}</div></div>`;
+	const wrap = (html) => `<div class="blih-reading-content"><div class="reading-prose note-reading">${html}</div></div>`;
 	function json(value) {
 		if (typeof value !== "string") return value;
 		try {
@@ -1961,13 +2198,18 @@ var BlihReading = (function(exports) {
 		} catch {
 			plan = null;
 		}
-		if (plan?.bodyOnly) body = renderMarkdown$1(plan.markdown || text);
-		else if (plan) body = (plan.segments || []).map((segment) => segment.kind === "md" ? `<div class="markdown-region">${renderMarkdown$1(segment.text)}</div>` : renderComponent(segment.component)).join("") + (plan.tail || []).map((component) => renderComponent(component)).join("") + (plan.fallbacks || []).map((fallback) => `<section class="unresolved-fallback">${fallback.title ? `<h3>${escape(fallback.title)}</h3>` : ""}${fallback.html}</section>`).join("");
-		else if (text.trim()) body = renderAnalysisRichBody(text);
+		if (plan) {
+			if (plan.legacyBody) body = renderAnalysisRichBody(text);
+			else if (plan.bodyOnly) body = renderMarkdown$1(plan.markdown || text);
+			else body = plan.segments.map((segment) => segment.kind === "md" ? `<div class="markdown-region">${renderMarkdown$1(segment.text)}</div>` : renderComponent(segment.component)).join("");
+			if (plan.tail?.length) body += "<aside class=\"note-appendix\" aria-label=\"笔记附页\"><div class=\"note-divider\">笔记附页</div>" + plan.tail.map((component) => renderComponent(component)).join("") + "</aside>";
+			body += (plan.fallbacks || []).map((fallback) => `<section class="unresolved-fallback">${fallback.title ? `<h3>${escape(fallback.title)}</h3>` : ""}${fallback.html}</section>`).join("");
+		} else if (text.trim()) body = renderAnalysisRichBody(text);
 		else {
 			const components = getStructureComponents(source);
 			body = components ? `<p class="reading-muted">暂无正文，以下为已保存的结构内容。</p>${components.map((component) => renderComponent(component)).join("")}` : "<p class=\"reading-empty\">暂无专题解读正文。</p>" + savedStructure(source.content_json);
 		}
+		if (plan?.ink?.length) return wrap(`<div data-note-ink="${escape(JSON.stringify(plan.ink))}">${body}</div>`);
 		return wrap(body);
 	}
 	const bindings = /* @__PURE__ */ new WeakMap();
@@ -1989,6 +2231,15 @@ var BlihReading = (function(exports) {
 				pre.tabIndex = 0;
 				pre.setAttribute("aria-label", "完整代码，可左右滑动");
 			});
+			container.querySelectorAll("[data-note-ink]").forEach((page) => {
+				let ink;
+				try {
+					ink = JSON.parse(page.dataset.noteInk);
+				} catch {
+					return;
+				}
+				applyNoteInk(page, ink);
+			});
 			return bindComponentInteractions(container);
 		});
 		const cleanup = () => {
@@ -2003,6 +2254,7 @@ var BlihReading = (function(exports) {
 	exports.createMotionEmbedController = createMotionEmbedController;
 	exports.desktopParagraphOverview = desktopParagraphOverview;
 	exports.playableMotionCards = playableMotionCards;
+	exports.readingGuide = readingGuide;
 	exports.renderAnalysis = renderAnalysis;
 	exports.renderMarkdown = renderMarkdown;
 	return exports;

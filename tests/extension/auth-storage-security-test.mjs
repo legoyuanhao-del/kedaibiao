@@ -38,7 +38,7 @@ for (const [name, source] of [['options.js', options], ['content.js', content]])
   assert.doesNotMatch(source, /storage\.local\.get\([^)]*serverPassword/, `${name} 不得读取 serverPassword`)
 }
 
-assert.equal(JSON.parse(manifestText).version, '0.1.56')
+assert.equal(JSON.parse(manifestText).version, '0.1.57')
 
 // 行为验收：在隔离的 Chrome storage/fetch 替身中跑 background，验证显式登录、401 清理
 // 与过期令牌不携带 Authorization。这里不请求真实服务器，也不会接触任何账号密码。

@@ -84,23 +84,32 @@ def load_source(args):
                     "limitation": "one saved detail response; not a DB transaction, not a fresh production/current-state check"}
 
 
+def encode_components(components):
+    return json.dumps(components, ensure_ascii=True, allow_nan=False)
+
+
 def component_fingerprints(components):
+    return batch_component_fingerprints([encode_components(components)])[0]
+
+
+def batch_component_fingerprints(encoded_groups):
     # Execute the actual browser registry function in Node: JS UTF-16 sorting and number
     # serialization are intentionally not approximated with Python json.dumps(sort_keys=True).
     module = (ROOT / "web/src/utils/componentMotionRegistry.js").as_uri()
     code = """import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const {canonicalStringify}=await import(process.argv[1]);
-const items=JSON.parse(readFileSync(0,'utf8'));
-console.log(JSON.stringify(items.map(c=>({componentId:c.component_id,
-sha256:createHash('sha256').update(canonicalStringify(c),'utf8').digest('hex')}))));"""
+const groups=JSON.parse(readFileSync(0,'utf8'));
+const fingerprint=c=>({componentId:c.component_id,
+sha256:createHash('sha256').update(canonicalStringify(c),'utf8').digest('hex')});
+console.log(JSON.stringify(groups.map(items=>items.map(fingerprint))));"""
     result = subprocess.run(["node", "--input-type=module", "-e", code, module],
-                            input=json.dumps(components, ensure_ascii=True, allow_nan=False), text=True,
+                            input="[" + ",".join(encoded_groups) + "]", text=True,
                             capture_output=True, check=True)
     return read_json(result.stdout)
 
 
-def prepare_package(detail, source, bvid, page=None):
+def prepare_package(detail, source, bvid, page=None, *, fingerprint=None):
     video = detail.get("video") or {}
     if not BVID.fullmatch(str(video.get("bvid", ""))) or video.get("bvid") != bvid:
         fail("missing or mismatched BV identity")
@@ -141,7 +150,7 @@ def prepare_package(detail, source, bvid, page=None):
     if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
         fail("component identities missing or duplicated")
     binding = {"analysisId": analysis["id"], "articleSha256": sha(article.encode("utf-8")),
-               "components": component_fingerprints(components)}
+               "components": (fingerprint or component_fingerprints)(components)}
     return {**motion_identity(video), "schema": "component-motion-input/v1", "exported_at": utc_now(), "source": source,
             "video": {k: video.get(k) for k in VIDEO_FIELDS},
             "analysis": {**{k: analysis.get(k) for k in ANALYSIS_FIELDS}, "content_markdown": article, "content_json": content},

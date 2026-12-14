@@ -5,7 +5,8 @@
 1. L1（待细分）/ L2 / L3 三种落点都能组合写作 pass——不压回二级、不强制叶节点、
    三级没有独立镜头不阻断；
 2. 组合器用的是该视频当前分类的 node_id（composition 快照逐条对拍）；
-3. 领域镜头沿祖先链合并：L2 覆盖 L1 同 key、追加新 key；L3 无镜头时回溯 L1/L2；
+3. 现役专题始终用一级学科；旧组合仍沿祖先链合并：L2 覆盖 L1 同 key、追加新 key，
+   L3 无镜头时回溯 L1/L2；
 4. 未转正的多P原料仍被门禁挡死（_merge_gate_check 409），进不了组合器。
 
 用法：python3 tests/extra_cases/18a_typed_composer.py   （自建隔离库，不碰任何真实数据）
@@ -28,7 +29,7 @@ database.DB_PATH = FIXTURE_DB
 database.init_db()
 
 from app.api.shared import _merge_gate_check, _raw_material_reason  # noqa: E402
-from app.services import classification_v2, prompt_composer  # noqa: E402
+from app.services import classification_v2, prompt_composer, prompt_modules, subject_writing  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
 
 RESULTS: list[tuple[str, bool, str]] = []
@@ -49,7 +50,7 @@ def main() -> int:
     db.execute("INSERT INTO taxonomy_versions (version, status) VALUES ('v-test', 'published')")
     vid = int(db.execute("SELECT id FROM taxonomy_versions WHERE version='v-test'").fetchone()["id"])
     db.execute("INSERT INTO taxonomy_nodes (version_id, node_key, name, slug, parent_id, depth) VALUES (?,?,?,?,NULL,1)",
-               (vid, "n1", "测试学科", "n1"))
+               (vid, "n1", "测试物理学科", "physics"))
     n1 = int(db.execute("SELECT id FROM taxonomy_nodes WHERE node_key='n1'").fetchone()["id"])
     db.execute("INSERT INTO taxonomy_nodes (version_id, node_key, name, slug, parent_id, depth) VALUES (?,?,?,?,?,2)",
                (vid, "n2", "测试簇", "n2", n1))
@@ -63,6 +64,7 @@ def main() -> int:
     skeleton = {"type_id": "test_type", "name_zh": "测试类型", "writing_mindset": ["观察点A"], "sections": []}
     db.execute("INSERT INTO prompt_modules (layer, module_key, version, content, status) VALUES ('type_skeleton','test_type',1,?,'published')",
                (json.dumps(skeleton, ensure_ascii=False),))
+    db.execute("INSERT INTO prompt_modules (layer, module_key, version, content, status) VALUES ('component_protocol','global',1,'旧组件协议','published')")
     lens_n1 = {"objects": [{"key": "o1", "text": "L1对象"}], "boundaries": [{"key": "b1", "text": "L1边界"}]}
     lens_n2 = {"objects": [{"key": "o1", "text": "L2对象覆盖"}, {"key": "o2", "text": "L2新增"}],
                "evidence": [{"key": "e1", "text": "L2证据"}]}
@@ -111,13 +113,14 @@ def main() -> int:
     db.commit()
 
     cases = [
-        ("L1 待细分落点", c_l1, n1, ["n1"], ["L1对象", "L1边界"], ["L2对象覆盖", "L2证据"]),
-        ("L2 落点", c_l2, n2, ["n1", "n2"], ["L2对象覆盖", "L2新增", "L2证据", "L1边界"], ["L1对象；"]),
-        ("L3 落点（无独立镜头）", c_l3, n3, ["n1", "n2"], ["L2对象覆盖", "L2新增", "L2证据", "L1边界"], []),
+        ("L1 待细分落点", c_l1, n1, ["n1"], ["L1对象", "L1边界"]),
+        ("L2 落点", c_l2, n2, ["n1", "n2"], ["L2对象覆盖", "L2新增", "L2证据", "L1边界"]),
+        ("L3 落点（无独立镜头）", c_l3, n3, ["n1", "n2"], ["L2对象覆盖", "L2新增", "L2证据", "L1边界"]),
     ]
-    for name, clf_id, expect_node, expect_chain, must_have, must_not in cases:
+    for name, clf_id, expect_node, legacy_chain, legacy_text in cases:
         try:
             comp = prompt_composer.compose_typed_writing(db, clf_id, save=True)
+            old = prompt_composer.compose_typed_analysis(db, clf_id, save=False)
         except Exception as exc:
             check(f"{name}：组合成功（不压深度/不要求叶子/不缺镜头不阻断）", False, f"{type(exc).__name__}: {exc}")
             continue
@@ -130,13 +133,20 @@ def main() -> int:
         check(f"{name}：组合器使用该视频当前 node_id={expect_node}（未压回二级）", snap_node == expect_node,
               f"snapshot node_id={snap_node}")
         chain = [m["module_key"] for m in comp["modules"] if m["layer"] == "domain_lens"]
-        check(f"{name}：镜头沿祖先链合并 {expect_chain}", chain == expect_chain, f"participants={chain}")
+        check(f"{name}：专题写作只取一级学科镜头", chain == ["n1"], f"participants={chain}")
         prompt = comp["final_prompt"]
-        missing = [t for t in must_have if t not in prompt]
-        check(f"{name}：祖先镜头文本进入 prompt（覆盖/追加正确）", not missing,
-              f"missing={missing}" if missing else "全部命中")
-        leaked = [t for t in must_not if t and t in prompt]
-        check(f"{name}：被覆盖的祖先 key 不残留", not leaked, f"leaked={leaked}" if leaked else "")
+        check(f"{name}：同一一级学科使用同样提示",
+              all(t in prompt for t in (subject_writing.DISCIPLINE_CHECKS["physics"], "L1对象", "L1边界"))
+              and not any(t in prompt for t in ("L2对象覆盖", "L2新增", "L2证据")))
+        record = db.execute("SELECT * FROM video_classifications WHERE id=?", (clf_id,)).fetchone()
+        base = subject_writing.writing_prompt(db, record["video_id"], record, board=None)
+        expected = subject_writing.topic_prompt(base, subject_writing.contrast_examples(comp["transcript"].splitlines()))
+        check(f"{name}：正式提示与共用写作输出逐字相同", prompt == expected)
+        old_chain = [m["module_key"] for m in old["modules"] if m["layer"] == "domain_lens"]
+        check(f"{name}：旧组合沿祖先链合并 {legacy_chain}", old_chain == legacy_chain)
+        merged = prompt_modules.merge_domain_lens(db, expect_node)["merged"]
+        check(f"{name}：旧镜头维持覆盖和追加规则",
+              {text for category in merged.values() for text in category} == set(legacy_text))
 
     # ---- 未转正原料：门禁必须挡死（组合器根本轮不到被调用）
     reason = _raw_material_reason(db, raw_p1)

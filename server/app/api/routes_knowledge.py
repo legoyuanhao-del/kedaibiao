@@ -79,7 +79,7 @@ def knowledge_taxonomy_map_stats() -> dict[str, Any]:
             rows = db.execute(
                 """
                 SELECT n.id, n.node_key, n.name, n.parent_id, n.depth, n.definition,
-                       c.x_center, c.y_center
+                       n.content_status, c.x_center, c.y_center
                 FROM taxonomy_nodes n
                 LEFT JOIN node_coordinates c ON c.id = (
                     SELECT id FROM node_coordinates WHERE node_id = n.id ORDER BY id DESC LIMIT 1
@@ -102,7 +102,7 @@ def knowledge_taxonomy_map_stats() -> dict[str, Any]:
             ).fetchall():
                 direct[int(row["node_id"])] = int(row["cnt"])
 
-            keep = taxonomy.visible_node_ids(db, _visible_video_condition("v"))
+            keep = taxonomy.active_paths_for_content(rows, direct)
             rows = [r for r in rows if int(r["id"]) in keep]
             by_id = {int(r["id"]): r for r in rows}
             children: dict[int, list[int]] = {}
@@ -115,11 +115,6 @@ def knowledge_taxonomy_map_stats() -> dict[str, Any]:
             for r in sorted(rows, key=lambda x: -int(x["depth"])):
                 nid = int(r["id"])
                 agg[nid] = direct.get(nid, 0) + sum(agg.get(cid, 0) for cid in children.get(nid, []))
-
-            # 分类可见性统一：图上显示集合 = 有内容的节点 + 其全部祖先（排除废弃 inactive 节点）
-            # （与 map-stats 旧的 count>0 口径同源，抽成 taxonomy.visible_node_ids 复用；
-            #   差别：废弃/合并节点即使有内容也不显示，见 task-taxonomy-visibility-unification.md）
-            keep = taxonomy.visible_node_ids(db, _visible_video_condition("v"))
 
             def _path_text(nid: int) -> str:
                 names: list[str] = []
@@ -136,8 +131,6 @@ def knowledge_taxonomy_map_stats() -> dict[str, Any]:
 
             for r in rows:
                 nid = int(r["id"])
-                if nid not in keep:
-                    continue
                 nodes.append({
                     "node_id": nid,
                     "node_key": str(r["node_key"]),

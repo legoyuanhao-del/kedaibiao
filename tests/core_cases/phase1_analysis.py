@@ -35,6 +35,7 @@ jobs.ensure_jobs_columns()
 # M2：合成成功产物也须具备真实活跃内容簇，不再用无坐标 knowledge 冒完成。
 with database.get_db() as db:
     ver=db.execute("INSERT INTO taxonomy_versions(version,status) VALUES('phase1-test','published')").lastrowid
+    db.execute("INSERT INTO analysis_types(type_id,name_zh,scope,version) VALUES('science_explanation','科普讲解','general','phase1-test')")
     cluster=db.execute("INSERT INTO taxonomy_nodes(version_id,node_key,name,slug,depth,content_status) VALUES(?,'test-cluster','合成簇','test-cluster',2,'active')",(ver,)).lastrowid
 
 checks = []
@@ -65,7 +66,7 @@ def a_material(vid, jid=None, non=False):
         if not db.execute('SELECT 1 FROM summaries WHERE video_id=?',(vid,)).fetchone():
             db.execute("INSERT INTO summaries(video_id,summary_type,content_markdown,is_official,source_job_id,publication_status) VALUES (?,'formal',?, ?,?,?)",(vid,'TEST全文'*100,0 if jid else 1,jid,status))
         if not db.execute('SELECT 1 FROM video_classifications WHERE video_id=?',(vid,)).fetchone():
-            db.execute("INSERT INTO video_classifications(video_id,knowledge_status,node_id,source,is_current,source_job_id,publication_status) VALUES (?,?,?,'manual_correction',?,?,?)",(vid,'non_knowledge' if non else 'knowledge',None if non else cluster,0 if jid else 1,jid,status))
+            db.execute("INSERT INTO video_classifications(video_id,knowledge_status,node_id,analysis_type_id,source,is_current,source_job_id,publication_status) VALUES (?,?,?,?,'manual_correction',?,?,?)",(vid,'non_knowledge' if non else 'knowledge',None if non else cluster,None if non else "science_explanation",0 if jid else 1,jid,status))
 
 def b_material(vid,jid,status='completed'):
     with database.get_db() as db:

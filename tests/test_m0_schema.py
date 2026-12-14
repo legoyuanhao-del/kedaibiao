@@ -158,6 +158,12 @@ CREATE TABLE IF NOT EXISTS user_feedback (
     from app.core.stage4_schema import SCHEMA as stage4_schema
     with closing(sqlite3.connect(old_path)) as conn, conn:
         conn.executescript(stage4_schema)
+        # 视频库筛选只增加这些普通索引，原表、旧索引、数据和完整性仍逐项核对。
+        conn.executescript("""
+        CREATE INDEX idx_transcripts_video ON transcripts(video_id);
+        CREATE INDEX idx_videos_creator ON videos(creator_id);
+        CREATE INDEX idx_library_current_analysis ON analyses(video_id,prompt_template_id) WHERE is_official=1 AND version_status='current' AND publication_status='published';
+        """)
     initialize(database, new_path, monkeypatch)
     with closing(read_database(old_path)) as old, closing(read_database(new_path)) as new:
         old_ddl, old_tables = catalog(old)

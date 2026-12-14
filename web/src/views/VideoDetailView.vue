@@ -3,6 +3,8 @@ import { ref, computed, onMounted, onUnmounted, nextTick, watch, provide, onActi
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import MobileDetailHeader from '@/components/reading/MobileDetailHeader.vue'
 import HelpTooltip from '@/components/HelpTooltip.vue'
+import { readingCue } from '@/utils/readingCues.js'
+import { vReadingTab } from '@/directives/readingTab.js'
 import { createDetailScrollMemory } from '@/utils/detailScroll.js'
 import { desktopParagraphOverview, extractParagraphOverview, stripParagraphLead, paragraphOrigin, legacyParagraphDisplay } from '@/utils/paragraphDisplay.js'
 import ReadingDirectory from '@/components/reading/ReadingDirectory.vue'
@@ -10,9 +12,13 @@ import { useReadingDirectory } from '@/composables/useReadingDirectory.js'
 import { useMobileDetailNavigation } from '@/composables/useMobileDetailNavigation.js'
 import { useVideoDetail } from '@/composables/useVideoDetail.js'
 import { useAuthStore } from '@/stores/auth.js'
-import { videoPath, videoKey as businessVideoKey } from '@/utils/videoLinks.js'
+import { sourceVideoUrl, videoPath, videoKey as businessVideoKey } from '@/utils/videoLinks.js'
 import { useJobStore } from '@/stores/jobs.js'
 import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
+import { readingGuide } from '@/utils/readingGuide.js'
+import { legacyArticleSections, legacyClaimTargets } from '@/utils/legacyReading.js'
+import ReadingGuide from '@/components/reading/ReadingGuide.vue'
+import TimelineOutline from '@/components/reading/TimelineOutline.vue'
 import StructuredSummary from '@/components/StructuredSummary.vue'
 import StructuredAnalysis from '@/components/StructuredAnalysis.vue'
 import OfficialAnalysisRequest from '@/components/OfficialAnalysisRequest.vue'
@@ -52,6 +58,7 @@ import {
 } from '@/utils/export.js'
 
 import {
+  overviewSummaryData,
   parseSummaryJson,
 } from '@/utils/overview.js'
 import SkeletonBox from '@/components/SkeletonBox.vue'
@@ -204,7 +211,7 @@ const mergeMapSorted = computed(() => {
 const transcriptRows = computed(() => {
   const segs = d.transcriptSegments
   if (!isMergedUnit.value) {
-    return segs.map((seg, idx) => ({ seg, idx, partStart: false, partLabel: '', partNo: '' }))
+    return segs.map((seg, idx) => ({ seg, idx, href: videoAt(seg.from ?? seg.start), partStart: false, partLabel: '', partNo: '' }))
   }
   const map = mergeMapSorted.value
   const offsets = map.map((m) => Number(m.time_offset_sec) || 0)
@@ -226,6 +233,7 @@ const transcriptRows = computed(() => {
     return {
       seg,
       idx,
+      href: videoAt(seg.from ?? seg.start),
       partStart,
       partLabel: partStart ? `以下来自原 P${entry.page_number ?? '?'}` : '',
       partNo: entry.page_number != null ? String(entry.page_number) : '',
@@ -475,8 +483,9 @@ const motionSourceKey = ref('')
 let motionEpoch = 0
 const readingSourceKey = computed(() => `${routeVideoKey()}:${currentAnalysisTab.value?.kind || ''}:${currentAnalysisTab.value?.source?.id || ''}`)
 const directoryEnabled = computed(() => ['formal', 'analysis'].includes(d.activeTab))
+const componentDirectoryEnabled = computed(() => d.activeTab === 'analysis')
 const directorySource = computed(() => `${readingSourceKey.value}:${d.activeTab}:${d.formalSummary?.id || ''}`)
-const { entries: directoryEntries, currentId: directoryCurrent, navigate: directoryNavigate, refresh: refreshDirectory } = useReadingDirectory({ contentRef, enabled: directoryEnabled, sourceKey: directorySource })
+const { entries: directoryEntries, currentId: directoryCurrent, navigate: directoryNavigate, refresh: refreshDirectory } = useReadingDirectory({ contentRef, enabled: directoryEnabled, sourceKey: directorySource, componentTargets: componentDirectoryEnabled })
 function navigateDirectory(id) { detailScroll.cancel(); return directoryNavigate(id) }
 async function jumpMotionSection(section) {
   if (typeof section !== 'string' || !section || section.length > 60 || d.activeTab !== 'motion') return
@@ -895,29 +904,21 @@ function onContentClick(e) {
   if (Number.isNaN(seconds)) return
   e.preventDefault()
   e.stopPropagation()
-  if (mobile.isMobile) {
-    mobile.visitTranscript(seconds, seekTranscript)
-    return
-  }
-  if (d.activeTab === 'quick') {
+  if (['quick', 'points', 'formal'].includes(d.activeTab)) {
     openVideoAt(seconds)
     return
   }
-  seekTranscript(seconds)
+  if (mobile.isMobile) mobile.visitTranscript(seconds, seekTranscript)
+  else seekTranscript(seconds)
+}
+
+function videoAt(seconds) {
+  return sourceVideoUrl(d.video, seconds, mergeMapSorted.value)
 }
 
 function openVideoAt(seconds) {
-  const base = String(d.video?.url || '').split('#')[0]
-  if (!base) return
-  const map = mergeMapSorted.value
-  const source = map.filter((item) => Number(item.time_offset_sec) <= seconds).at(-1)
-  if (source?.source_bvid) {
-    const localSeconds = Math.max(0, Math.floor(seconds - Number(source.time_offset_sec || 0)))
-    const page = Number(source.page_number) || 1
-    window.open(`https://www.bilibili.com/video/${source.source_bvid}?p=${page}&t=${localSeconds}`, '_blank', 'noopener,noreferrer')
-    return
-  }
-  window.open(`${base}#t=${Math.max(0, Math.floor(seconds))}`, '_blank', 'noopener,noreferrer')
+  const url = videoAt(seconds)
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 let transcriptSeekEpoch = 0
@@ -981,6 +982,65 @@ const formalSummaryText = computed(() => {
   const markdown = d.formalSummary?.content_markdown || ''
   return markdown.trim() ? markdown : (d.formalSummary?.content_text || '')
 })
+const guide = computed(() => {
+  const result = readingGuide(d.formalSummary, d.transcript)
+  if (!result) return null
+  // 只有能映射回原片的时间才做成按钮，保留没有可靠定位的文字。
+  for (const item of result.structure) if (!videoAt(item.time)) item.time = null
+  for (const item of result.sections) item.times = item.times.filter(time => videoAt(time))
+  return result
+})
+const legacySections = computed(() =>
+  d.activeTab === 'points' && !d.isNonKnowledge && !overviewSummaryData(d.formalSummary).reading_guide
+    ? legacyArticleSections(formalSummaryText.value)
+    : [],
+)
+
+async function jumpLegacySection(section, claim) {
+  const owner = routeVideoKey()
+  const source = d.formalSummary
+  if (d.activeTab !== 'points' || !legacySections.value.includes(section)) return
+  if (mobile.isMobile) mobile.selectTab('formal')
+  else selectPrimaryTab('formal')
+  detailScroll.cancel()
+  await nextTick()
+  if (!isCurrentRouteVideo(owner) || d.activeTab !== 'formal' || d.formalSummary !== source) return
+  const root = contentRef.value?.querySelector('[data-legacy-formal] .markdown-body')
+  if (!root) return
+  const sections = legacyArticleSections(formalSummaryText.value, root)
+  const target = claim === undefined
+    ? sections.find(item => item.index === section.index)
+    : legacyClaimTargets(overviewSummaryData(source), sections).get(claim)
+  if (!target || target.index !== section.index || target.title !== section.title || target.level !== section.level) return
+  refreshDirectory()
+  const heading = root.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5')[target.index]
+  if (heading?.id) await directoryNavigate(heading.id, { highlight: true })
+}
+
+const timeline = computed(() => {
+  const p = d.paragraphSummary
+  if (!p?.outline?.length || !p.outline.every(ch => ch?.part_outline?.length && Number.isFinite(ch.timestamp))) return null
+  const original = paragraphText(p.overview)
+  const body = paragraphText(p.outline_summary)
+  return {
+    original, overview: desktopParagraphOverview(p, original, body),
+    overviewSource: paragraphSourceLabel(p.overview_source, '已保存内容', original, p.overview),
+    source: paragraphSourceLabel(p.outline_source, '已保存内容', body, p.outline_summary),
+    sections: p.outline,
+  }
+})
+async function jumpBoard(index) {
+  const owner = detailRouteKey.value
+  if (mobile.isMobile) mobile.selectTab('formal')
+  else selectPrimaryTab('formal')
+  detailScroll.cancel()
+  await nextTick()
+  if (detailRouteKey.value !== owner || d.activeTab !== 'formal') return
+  const block = contentRef.value?.querySelector(`[data-board="${index}"]`)
+  block?.focus({ preventScroll: true })
+  block?.scrollIntoView({ block: 'center' })
+  readingCue(block?.querySelector('h2'), 'locate')
+}
 const hasFormalSummaryText = computed(() => Boolean(formalSummaryText.value.trim()))
 const hasFormalStructuredContent = computed(() => {
   const parsed = parseSummaryJson(d.formalSummary?.content_json)
@@ -1137,6 +1197,7 @@ watch(analysisTabs, (tabs, previous) => {
         <div class="tabs">
           <span v-for="tab in visibleDetailTabs" :key="tab.key" class="detail-tab-item">
           <button
+            v-reading-tab="isPrimaryTab(tab)"
             :class="[
               'tab',
               isPrimaryTab(tab) ? 'on' : '',
@@ -1151,7 +1212,7 @@ watch(analysisTabs, (tabs, previous) => {
           </span>
           <HelpTooltip class="detail-help" label="页面阅读与操作说明">
             <p><strong>资料</strong>：查看视频分段概要、原始字幕与基础信息。</p>
-            <p><strong>全文梳理</strong>：按视频原序整理的完整结构化笔记，适合快速掌握全貌。</p>
+            <p><strong>全文梳理</strong>：按逻辑归纳讲者的判断、推理、事实和案例。查看原片顺序请用分段概要。</p>
             <p><strong>专题解读</strong>：深度拆解核心逻辑、论证框架与可视化结构组件。</p>
             <p><strong>重点逻辑动画</strong>：将最关键、最难理解的机制转为分步动态图解，支持滚轮/双指放大细看。</p>
             <p>可先看资料里的要点速览，再用分段概要按时间定位片段。分段概要会注明实际来源。</p>
@@ -1201,9 +1262,9 @@ watch(analysisTabs, (tabs, previous) => {
 
           <!-- 子 tab 栏（拿到 .content 外部，确保 sticky 不受 panel 滚动影响） -->
           <div v-if="isMaterials" class="mobile-material-tabs material-tabs" aria-label="资料分类">
-            <span class="material-tab-item"><button :class="{ on: d.activeTab === 'points' }" @click="mobile.isMobile ? mobile.selectTab('points') : selectPrimaryTab('points')">要点速览</button></span>
-            <span class="material-tab-item"><button :class="{ on: d.activeTab === 'quick' }" @click="mobile.isMobile ? mobile.selectTab('quick') : selectPrimaryTab('quick')">分段概要</button></span>
-            <button :class="{ on: d.activeTab === 'transcript' }" @click="mobile.isMobile ? mobile.selectTab('transcript') : selectPrimaryTab('transcript')">字幕</button>
+            <span class="material-tab-item"><button v-reading-tab="d.activeTab === 'points'" :class="{ on: d.activeTab === 'points' }" @click="mobile.isMobile ? mobile.selectTab('points') : selectPrimaryTab('points')">要点速览</button></span>
+            <span class="material-tab-item"><button v-reading-tab="d.activeTab === 'quick'" :class="{ on: d.activeTab === 'quick' }" @click="mobile.isMobile ? mobile.selectTab('quick') : selectPrimaryTab('quick')">分段概要</button></span>
+            <button v-reading-tab="d.activeTab === 'transcript'" :class="{ on: d.activeTab === 'transcript' }" @click="mobile.isMobile ? mobile.selectTab('transcript') : selectPrimaryTab('transcript')">字幕</button>
           </div>
           <button v-if="mobile.isMobile && mobile.bookmark && d.activeTab === 'transcript'" class="mobile-return-reading" @click="mobile.returnToReading()">返回刚才的阅读位置</button>
           <label v-if="d.activeTab === 'analysis' && analysisTabs.length > 1" class="analysis-source-picker">
@@ -1220,7 +1281,9 @@ watch(analysisTabs, (tabs, previous) => {
             <template v-if="d.isNonKnowledge">
               <p v-if="nonKnowledgeNote" class="hint">{{ nonKnowledgeNote }}</p>
             </template>
-            <StructuredSummary v-else-if="hasFormalStructuredContent" :content-json="d.formalSummary.content_json" />
+            <ReadingGuide v-else-if="guide" :guide="guide" overview @jump="jumpBoard" @seek="openVideoAt" />
+            <StructuredSummary v-else-if="hasFormalStructuredContent" :content-json="d.formalSummary.content_json"
+              :sections="legacySections" @locate="jumpLegacySection" />
             <p v-else-if="d.formalSummary" class="empty">已有全文梳理，但尚无可展示的要点速览。可继续阅读全文梳理。</p>
             <p v-else class="empty">尚未生成要点速览，完成全文梳理后才会有内容。</p>
           </div>
@@ -1230,7 +1293,18 @@ watch(analysisTabs, (tabs, previous) => {
               :existing="Boolean(d.paragraphSummary?.has_outline)" :refused="Boolean(d.safetyRefusals.paragraph)"
               :non-knowledge="d.isNonKnowledge" @changed="d.refresh()" />
             <p v-if="isMergedUnit && d.video?.description" class="merge-origin-note">{{ d.video.description }}</p>
-            <template v-if="mobile.isMobile && d.paragraphSummary">
+            <template v-if="timeline">
+              <template v-if="timeline.overview">
+                <h3>总体摘要 · {{ timeline.overviewSource }}</h3>
+                <MarkdownRenderer :source="timeline.overview" />
+              </template>
+              <TimelineOutline :key="detailRouteKey" :sections="timeline.sections" :source="timeline.source" />
+              <details v-if="timeline.original && (mobile.isMobile || !timeline.overview)" data-reading-original>
+                <summary>查看原始摘要全文 · {{ timeline.overviewSource }}</summary>
+                <MarkdownRenderer :source="timeline.original" />
+              </details>
+            </template>
+            <template v-else-if="mobile.isMobile && d.paragraphSummary">
               <template v-if="mobileMaterials.hasAny">
                 <p v-if="!mobileMaterials.hasOverview" class="mobile-summary-note">未提供可单独提取的总体摘要。<template v-if="mobileMaterials.original">可展开原始摘要全文查看。</template></p>
                 <div v-if="mobileMaterials.markdown" class="markdown-wrap" data-mobile-materials>
@@ -1274,9 +1348,9 @@ watch(analysisTabs, (tabs, previous) => {
                   :data-start="Math.floor(row.seg.from ?? row.seg.start ?? 0)"
                 >
                   <a
-                    v-if="d.video?.url"
+                    v-if="row.href"
                     class="transcript-time"
-                    :href="`${d.video.url.split('#')[0]}#t=${Math.floor(row.seg.from ?? row.seg.start ?? 0)}`"
+                    :href="row.href"
                     target="_blank"
                     rel="noreferrer"
                   >
@@ -1312,7 +1386,8 @@ watch(analysisTabs, (tabs, previous) => {
             <div v-else-if="!d.formalSummary && !d.isNonKnowledge && !activeRefusalStage" class="empty">暂无全文梳理。</div>
             <template v-else-if="!d.isNonKnowledge && d.formalSummary">
               <p class="hint">已有全文梳理 · 免费阅读</p>
-              <div v-if="hasFormalSummaryText" class="markdown-wrap">
+              <ReadingGuide v-if="guide" :guide="guide" @seek="openVideoAt" />
+              <div v-else-if="hasFormalSummaryText" class="markdown-wrap" data-legacy-formal>
                 <MarkdownRenderer :source="formalSummaryText" />
               </div>
               <p v-else class="empty">这份历史记录尚无完整正文，已有要点可在资料中查看。</p>

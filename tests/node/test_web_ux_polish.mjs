@@ -17,16 +17,21 @@ test('地图固定右侧两停靠区，以节点纵坐标而非光标定位',()=
  assert.match(filter,/\.filter-popover.topic\{top:100%/)
  assert.match(filter,/主题知识地图 · 知识学科图谱/)
 })
-test('桌面专题目录悬停展开、离开必收起；手机仍保留当前节与原行为',()=>{
+test('目录悬停可预览，点击后保留展开供连续跳转，显式收起有效',()=>{
  const text=read('components/reading/ReadingDirectory.vue')
  const script=text.split('<script setup>')[1].split('</script>')[0].replace(/^import .*\n/gm,'')
  for(const desktop of [true,false]){
  const props={desktop,entries:[{id:'a',title:'第一节'}],currentId:'a'},events=[]
- const ctx=vm.createContext({...vue,defineProps:()=>props,defineEmits:()=> (...a)=>events.push(a),window:{matchMedia:()=>({matches:true})}})
- vm.runInContext(script+'\nglobalThis.t={enter,leave,toggle,navigate,expanded}',ctx)
+ const ctx=vm.createContext({...vue,onMounted:()=>{},onUnmounted:()=>{},defineProps:()=>props,defineEmits:()=> (...a)=>events.push(a),window:{matchMedia:()=>({matches:true})}})
+ vm.runInContext(script+'\nglobalThis.t={enter,leave,toggle,navigate,close,outside,rootRef,expanded}',ctx)
  ctx.t.enter();assert.equal(ctx.t.expanded.value,true)
- ctx.t.toggle();ctx.t.leave();assert.equal(ctx.t.expanded.value,!desktop)
- ctx.t.navigate('a');assert.equal(ctx.t.expanded.value,false);assert.equal(events[0][1],'a')
+ ctx.t.leave();assert.equal(ctx.t.expanded.value,false)
+ ctx.t.enter();ctx.t.navigate('a');ctx.t.leave();assert.equal(ctx.t.expanded.value,true);assert.equal(events[0][1],'a')
+ ctx.t.navigate('b');assert.equal(events[1][1],'b');assert.equal(ctx.t.expanded.value,true)
+ ctx.t.rootRef.value={contains:target=>target.inside}
+ ctx.t.outside({target:{inside:true}});assert.equal(ctx.t.expanded.value,true)
+ ctx.t.outside({target:{inside:false}});assert.equal(ctx.t.expanded.value,false)
+ ctx.t.navigate('a');ctx.t.close();assert.equal(ctx.t.expanded.value,false)
  }
  assert.match(text,/\.desktop-directory .directory-list\{position:absolute;top:100%/)
  const view=read('views/VideoDetailView.vue')
@@ -46,7 +51,7 @@ test('七字段、空态与手机原折叠模板保留；徽章取外部配置�
  assert.match(layout,/jobBarHeight \+ 12/)
 })
 test('修改的 Vue 组件均可编译',()=>{
- for(const p of ['components/map/KnowledgeMap.vue','components/library/DesktopLibraryFilters.vue','components/reading/ReadingDirectory.vue','components/StructuredSummary.vue','layouts/MainLayout.vue','views/VideoDetailView.vue']){
+ for(const p of ['components/map/KnowledgeMap.vue','components/library/DesktopLibraryFilters.vue','components/reading/ReadingDirectory.vue','components/reading/ReadingDirectoryRows.vue','components/reading/MobileDetailHeader.vue','components/StructuredAnalysis.vue','components/analysis/InsightCard.vue','components/StructuredSummary.vue','layouts/MainLayout.vue','views/VideoDetailView.vue']){
  const {descriptor,errors}=compiler.parse(read(p));assert.deepEqual(errors,[])
  const script=compiler.compileScript(descriptor,{id:'ux'})
  assert.deepEqual(compiler.compileTemplate({source:descriptor.template.content,filename:p,id:'ux',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])

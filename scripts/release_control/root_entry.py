@@ -11,7 +11,7 @@ POLICY=Path('/var/lib/bili-release-channel/policy.json')
 RESERVATION=ROOT/'reservation.json'
 M=1024**2
 ENGINE_SHA='d370971e002a6787cd09c885b2a2e1a010774b10cd2b5f45ca2c900c214182d9'
-WORKER_SHA='8efd224aae897496ed61de0f31fbdaa309f9e34c969e6abb58c951f604fa240a'
+WORKER_SHA='92525b264ed641d2cc7ebc0e8daac60b70ec9401661f9fd297002269a17a6ae3'
 
 def need(ok,code):
     if not ok:raise RuntimeError(code)

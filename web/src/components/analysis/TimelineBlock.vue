@@ -16,7 +16,7 @@ defineProps({
       <div class="tl-content">
         <header class="tl-head">
           <span class="tl-stage">{{ item.time_or_stage }}</span>
-          <span class="tl-title">{{ item.title }}</span>
+          <span v-if="item.title !== item.time_or_stage" class="tl-title">{{ item.title }}</span>
         </header>
         <p class="tl-desc">{{ item.description }}</p>
         <p v-if="item.background" class="tl-meta">背景：{{ item.background }}</p>

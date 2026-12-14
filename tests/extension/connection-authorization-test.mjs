@@ -225,7 +225,7 @@ function makeOptions(initial = {}) {
     return nodes.get(key)
   }
   let respond = async () => ({ ok: true })
-  const c = vm.createContext({ URL, Date, console, document: { documentElement: { dataset: {} }, querySelector: node, querySelectorAll: () => [], createElement: key => node('new-' + key) }, chrome: { runtime: { getManifest: () => ({ version: '0.1.56' }), async sendMessage(m) { messages.push(m); if(m.type === "PUBLIC_STATUS") return {ok:true,data:{public_accounts_enabled:true}}; return respond(m) } }, storage: { local: { get(defaults, cb) { const value = { ...defaults, ...storage }; if (cb) cb(value); return Promise.resolve(value) } } }, permissions: { contains: async () => true } } })
+  const c = vm.createContext({ URL, Date, console, document: { documentElement: { dataset: {} }, querySelector: node, querySelectorAll: () => [], createElement: key => node('new-' + key) }, chrome: { runtime: { getManifest: () => ({ version: '0.1.57' }), async sendMessage(m) { messages.push(m); if(m.type === "PUBLIC_STATUS") return {ok:true,data:{public_accounts_enabled:true}}; return respond(m) } }, storage: { local: { get(defaults, cb) { const value = { ...defaults, ...storage }; if (cb) cb(value); return Promise.resolve(value) } } }, permissions: { contains: async () => true } } })
   vm.runInContext(withSettings(options), c)
   return { node, messages, storage, setResponse(fn) { respond = fn }, connected() { return !node('#loggedInView').classList.contains('hidden') } }
 }
@@ -259,7 +259,7 @@ function makeOptions(initial = {}) {
 }
 check(!/fetch\(`\$\{BG_SERVER_URL\}\/api\/auth\/logout`/.test(background), '退出不再POST网站logout')
 check(content.includes('/me?tab=account#plugin-connection'), '连接弹窗有兼容旧个人页的领取入口')
-check(JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url))).version === '0.1.56', '候选版本0.1.56')
+check(JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url))).version === '0.1.57', '候选版本0.1.57')
 const help = readFileSync(new URL('../../extension/help.html', import.meta.url), 'utf8')
 const optionsHTML = readFileSync(new URL('../../extension/options.html', import.meta.url), 'utf8')
 check(!help.includes('本地测试版') && !optionsHTML.includes('本地测试版'), '正式help/options不混称本地测试版')

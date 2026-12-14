@@ -1,6 +1,6 @@
 # 平台执行者 · 动画收件与发布接口（保留 v1）
 
-状态：固定画内填表协议已接入项目。运行环境是否支持，以 receipt.contentFormSupport 实际回执核对；M4 资产迁移尚需按部署说明在各环境就位。制作方负责场景与填表，Codex 主开发负责收件、真实 QA、受限发布和回执核对。
+状态：固定画内填表协议已接入项目。运行环境是否支持，以 receipt.contentFormSupport 实际回执核对；M4 资产迁移尚需按部署说明在各环境就位。已开通本机专用投递身份的制作线程可通过机器审片自动发布离线 v2 作品。下文的人工收件流程继续用于已分配 job 的交付。
 
 工具要求 Python≥3.10 和 Node；Python 离线编译用标准库，配色审计调用同版 Node 模块。联网命令复用项目既有 httpx 环境，不自动安装。
 
@@ -25,7 +25,9 @@ python3 scripts/motion_deliver.py --base-url ORIGIN --token-file TOKEN --state-d
 python3 scripts/motion_local_delivery.py request --video BV1MKbY6JECF_p1 --state-dir STATE --output-dir REQUEST
 ```
 
-TASK由项目分配，不能用随机ID新建收费任务。prepare成功才有STATE/input.json及state.json；idle不是可制作状态。request只导出公共来源/任务轮次/框架标识，不导出token/lease/uploadKey。
+本机自动投递使用完整仓库的 `scripts/motion_auto_publish.py --video BV号_p分P --input 离线request/input.json --maker 成品目录 --state-dir 私有事务目录`。配置 `PUBLIC_SITE_URL` 和 `MOTION_TOKEN_FILE` 后可由制作线程直接运行。机器通过才建单并上传；复用同一目录查询、续办。
+
+普通制作身份的 TASK 由项目分配，不能用随机ID新建收费任务。prepare成功才有STATE/input.json及state.json；idle不是可制作状态。request只导出公共来源/任务轮次/框架标识，不导出token/lease/uploadKey。
 
 租约120秒。原收发器没有贯穿离线制作的常驻心跳；本地执行者可在独立前台运行有截止时间的session，复用原heartbeat，默认每30秒续租。它在整合/失败/截止/手动停止时退出，不创建服务或替代任务，也不自动绕过QA发布。离线太久、身份撤销、来源改变或execution_unknown，先查receipt并停止，不上传过期state。
 

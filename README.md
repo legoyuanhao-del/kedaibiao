@@ -5,21 +5,30 @@
   <img src="docs/media/badges/browser.svg" alt="Browser Extension · Chromium">
   <img src="docs/media/badges/chrome.svg" alt="Chrome Web Store · 可安装">
   <img src="docs/media/badges/edge.svg" alt="Edge Add-ons · 可安装">
-  <img src="docs/media/badges/direct.svg" alt="官网直下 · 0.1.56">
+  <img src="docs/media/badges/direct.svg" alt="官网直下 · 0.1.57">
 </p>
 <p align="center"><a href="https://kedaibiao.legogogogo.cn/">在线知识库</a> · <a href="#第一步-获取浏览器插件">获取浏览器插件</a></p>
 
 ## 课代表是什么？
 
-课代表是一套配合 B 站原片使用的浏览器插件和在线知识库。浏览器插件把已有的章节、字幕和解读放在播放器旁；在线知识库把同好整理过的视频集中起来，让读者能按学科、UP 主或字幕原话找回资料。
+课代表是一套配合 B 站原片使用的浏览器插件和在线知识库。看视频时，笔记就在播放器右侧。想找回一段内容，可以按学科、UP 主或字幕原话搜索。
 
 ## 第一步 获取浏览器插件
 
-[Chrome Web Store 安装](https://chromewebstore.google.com/detail/kfodldmdflnganlijjablfghaplebmnd)（商店版 0.1.55） · [Edge Add-ons 安装](https://microsoftedge.microsoft.com/addons/detail/kbjfnakjadpmlghlhjopagkkgfhamklb)（商店版 0.1.55） · [官网下载 0.1.56 安装包](https://kedaibiao.legogogogo.cn/api/extension/download)。
+[Chrome Web Store 安装](https://chromewebstore.google.com/detail/kfodldmdflnganlijjablfghaplebmnd) · [Edge Add-ons 安装](https://microsoftedge.microsoft.com/addons/detail/kbjfnakjadpmlghlhjopagkkgfhamklb) · [官网下载 0.1.57 安装包](https://kedaibiao.legogogogo.cn/api/extension/download)。
 
 官网下载包适用于支持加载本地扩展的 Chromium 内核浏览器。解压 ZIP，在扩展管理页打开开发者模式，加载含 `manifest.json` 的目录。
 
-安装后，打开一条已整理的 B 站视频，右侧面板就会显示这期已有的资料。下面两条实录切换同一组页签，中间的说明随当前页签变化。
+安装后，打开一条已整理的 B 站视频，右侧面板就会显示这期已有的资料。
+
+| 你想弄清什么 | 可以怎么看 |
+|---|---|
+| 这期值得看吗？ | 看**要点速览**，先扫主题、结构、逻辑和核心论点。 |
+| 刚才那段没听清？ | 展开**分段概要**，点时间回到原片对应位置。 |
+| 前面讲的例子和后面的结论有什么关系？ | 看**全文梳理**，按逻辑把散落在不同时间的内容放到一起。 |
+| 讲者为什么这么判断？ | 打开**专题解读**，看论据、推理和分歧。新生成的专题会把人物、术语和需要核对的地方放在文末。 |
+
+下面两条实录切换同一组页签，中间的说明随当前页签变化。
 
 <p align="center">
   <a href="docs/media/case-tabs.gif">
@@ -112,7 +121,7 @@ python -m uvicorn app.main:app --app-dir server --host 127.0.0.1 --port 8000
 
 ### 从阅读到生成
 
-- **插件**　在 Chrome 或 Edge 的扩展管理页开启开发者模式，加载 `extension/`。仓库内的 0.1.56 使用本版送审的服务域和权限。直接加载它会使用该版配置的服务，单独启动本地网站不会改变扩展连接目标。
+- **插件**　在 Chrome 或 Edge 的扩展管理页开启开发者模式，加载 `extension/`。仓库内的 0.1.57 使用本版送审的服务域和权限。直接加载它会使用该版配置的服务，单独启动本地网站不会改变扩展连接目标。
 - **账号**　默认关闭公众账号入口。自建完整账号服务需要 SuperTokens Core、它的 PostgreSQL、同源 API/网站配置和邮箱验证投递。安装与配置参考 [部署示例](deploy/production/README.md) 和 [发信说明](docs/account-mail-configuration.md)。
 - **生成**　Web 负责入队，Worker 执行。先按 `config/llm.example.json` 在本机配置 `config/llm.json` 的厂商、模型和任务路由。另开终端，在相同根目录激活虚拟环境并加载同一份环境变量，然后执行 `PYTHONPATH=server python -m app.worker`。已有解读可免费阅读，成功生成缺项才结算 AI 处理费积分。
 - **动画**　v2 动画从当前专题冻结输入，制作端通过固定接口交付。仓库提供框架和工具，作品单独保存。参见 [动画制作接口](docs/motion-maker-interface.md)。

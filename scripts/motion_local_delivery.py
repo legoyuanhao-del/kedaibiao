@@ -44,7 +44,7 @@ def request(directory,output,framework=form.V2):
             'leaseOwner':'local operator; run existing heartbeat while producing; expired stops publish',
             'credentialExported':False}
 
-def maker_files(directory):
+def maker_files(directory, *, offline=False):
     directory=Path(directory)
     need(directory.is_dir() and not any(p.is_symlink() for p in [directory,*directory.parents]),'INPUT_DIRECTORY')
     contents={};total=0
@@ -58,7 +58,12 @@ def maker_files(directory):
         need(total<=interface.MAX_TOTAL and len(contents)<450,'HANDOFF_LIMIT')
         need(n.casefold() not in {k.casefold() for k in contents},'CASE_COLLISION')
         contents[n]=raw
-    need({'scene.js','content-form.json','job.json'}<=set(contents),'INCOMPLETE_INPUT')
+    required = {'scene.js', 'content-form.json'}
+    if offline:
+        need('job.json' not in contents, 'ALREADY_ASSIGNED_USE_ORIGINAL_TASK')
+    else:
+        required.add('job.json')
+    need(required <= contents.keys(), 'INCOMPLETE_INPUT')
     return contents
 
 def submit(directory,output):

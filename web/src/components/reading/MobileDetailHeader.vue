@@ -1,9 +1,18 @@
 <script setup>
+import { vReadingTab } from '@/directives/readingTab.js'
+import { ref, nextTick } from 'vue'
+import ReadingDirectoryRows from './ReadingDirectoryRows.vue'
 import { RouterLink } from 'vue-router'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UserMenu from '@/components/UserMenu.vue'
 const props = defineProps({ navigation: { type: Object, required: true }, video: Object, isAdmin: Boolean, activeTab: String, directoryEntries: { type: Array, default: null }, currentHeading: String })
 const emit = defineEmits(['back', 'compare', 'navigate-heading'])
+const directoryTrigger = ref(null)
+function navigateItem(item) {
+  if (props.directoryEntries) emit('navigate-heading',item.id)
+  else props.navigation.goHeading(item)
+}
+function closeDirectory() { props.navigation.directory = false; nextTick(() => directoryTrigger.value?.focus()) }
 </script>
 
 <template>
@@ -29,15 +38,15 @@ const emit = defineEmits(['back', 'compare', 'navigate-heading'])
     <div v-if="navigation.expanded" class="mobile-detail-metadata"><slot name="metadata" /></div>
   </section>
     <nav v-if="video" class="mobile-detail-tabs" :class="{'motion-mode':activeTab==='motion'}" aria-label="阅读内容">
-      <button v-for="tab in [{ key: 'materials', label: '资料' }, { key: 'formal', label: '全文梳理' }, { key: 'analysis', label: '专题解读' }, { key: 'motion', label: '重点逻辑动画' }]" :key="tab.key" :class="['kind-' + tab.key, { on: navigation.primary === tab.key }]" :aria-current="navigation.primary === tab.key ? 'page' : undefined" @click="navigation.selectTab(tab.key)">{{ tab.label }}</button>
+      <button v-for="tab in [{ key: 'materials', label: '资料' }, { key: 'formal', label: '全文梳理' }, { key: 'analysis', label: '专题解读' }, { key: 'motion', label: '重点逻辑动画' }]" :key="tab.key" v-reading-tab="navigation.primary === tab.key" :class="['kind-' + tab.key, { on: navigation.primary === tab.key }]" :aria-current="navigation.primary === tab.key ? 'page' : undefined" @click="navigation.selectTab(tab.key)">{{ tab.label }}</button>
       <slot v-if="activeTab==='motion'" name="motion-tools" />
-      <template v-else><button class="minor" :aria-expanded="navigation.directory" @click="navigation.menu = false; navigation.directory = !navigation.directory">目录</button>
+      <template v-else><button ref="directoryTrigger" class="minor" :aria-expanded="navigation.directory" @click="navigation.menu = false; navigation.directory = !navigation.directory">目录</button>
       <button class="minor" aria-label="回到顶部" @click="navigation.top()">顶部</button></template>
     </nav>
-    <div v-if="navigation.directory" class="mobile-detail-popover mobile-detail-directory" data-mobile-directory>
-      <strong>当前内容目录</strong>
+    <div v-if="navigation.directory" class="mobile-detail-popover mobile-detail-directory" data-mobile-directory data-reading-directory @keydown.esc.stop="closeDirectory">
+      <div class="mobile-directory-head"><strong>当前内容目录</strong><button type="button" @click="closeDirectory">收起目录</button></div>
       <p v-if="!(directoryEntries || navigation.headings).length">当前内容没有章节标题，可直接向下阅读。</p>
-      <button v-for="item in (directoryEntries || navigation.headings)" :key="item.id || item.index" :style="{ paddingInlineStart: `${4 + (item.depth || 0) * 12}px` }" :aria-current="item.id && item.id === currentHeading ? 'location' : undefined" @click="directoryEntries ? (navigation.directory = false, emit('navigate-heading', item.id)) : navigation.goHeading(item)">{{ item.title || item.label }}</button>
+      <ReadingDirectoryRows :entries="directoryEntries || navigation.headings" :current-id="currentHeading" @navigate="navigateItem" />
     </div>
 </template>
 
@@ -59,8 +68,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .mobile-detail-menu-group{display:flex;flex-wrap:wrap;gap:8px;padding:6px 0}
 .mobile-detail-menu-group+.mobile-detail-menu-group{border-top:1px solid var(--paper-line, #e8ebef)}
 .mobile-detail-menu-group>button,.mobile-detail-menu-group>a{display:block;padding:8px 10px;color:var(--paper-text, #34445a);font-size:.8125rem;text-decoration:none;background:var(--paper-soft, #f5f7fa);border-radius:5px}
-.mobile-detail-directory{position:fixed;top:75px;z-index:45;display:flex;flex-direction:column;gap:4px;font-size:.8125rem}
-.mobile-detail-directory button{text-align:left;padding:8px 4px;border-bottom:1px solid var(--paper-line, #edf0f3);overflow-wrap:anywhere}
+.mobile-detail-popover.mobile-detail-directory{position:fixed;top:auto;bottom:12px;max-height:min(28dvh,230px);border-radius:10px;z-index:45;display:flex;flex-direction:column;gap:4px;font-size:.8125rem}
 .mobile-detail-intro{padding:12px 12px 9px;background:var(--ui-card)}
 .mobile-detail-intro h1{margin:0}
 .mobile-detail-title{padding:0;text-align:left;font-size:1.125rem;font-weight:650;line-height:1.45;width:100%;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
@@ -87,4 +95,5 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .mobile-detail-tabs button.on{color:var(--reading-ink);border-color:currentColor;background:var(--reading-bg)}
 </style>
 
-<style scoped>.mobile-detail-directory button[aria-current]{background:var(--paper-secondary-soft, #eefaff);color:var(--paper-link, #007ca8)}.mobile-detail-directory button:focus-visible{outline:2px solid var(--paper-link, #009bd3)}</style>
+
+<style scoped>.mobile-directory-head{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-10px;padding:4px 0;background:var(--ui-card);z-index:1}.mobile-directory-head button{font-size:.72rem;white-space:nowrap;color:var(--ui-accent-hover)}</style>

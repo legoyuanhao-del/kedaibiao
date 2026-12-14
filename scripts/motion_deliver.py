@@ -119,8 +119,51 @@ def matches_video(state, video=None, video_id=None):
         raise ValueError('state belongs to another video ID')
 
 
+async def prepare_local(client, token, directory, base_url, video, input_file, *, audit_sha=None):
+    if video is None:
+        raise ValueError('local intake requires --video BV_pN')
+    checked_video(video)
+    source = json.loads(input_file.read_bytes())
+    if motion_identity(source['video']).get('videoKey') != video:
+        raise ValueError('offline input belongs to another video/part')
+    expected = {'origin': origin(base_url), 'videoKey': video,
+                'bindingSha256': sha(canonical(source['binding']))}
+    if audit_sha is not None:
+        expected['machineAuditSha256'] = audit_sha
+    journal = directory / 'local-intake.json'
+    if journal.exists():
+        saved = json.loads(journal.read_bytes())
+        if any(saved.get(k) != v for k, v in expected.items()) or saved.get('machineAuditSha256') != audit_sha:
+            raise ValueError('intake belongs to another origin, video or source')
+    else:
+        if (directory / 'state.json').exists():
+            raise ValueError('state already belongs to an assigned task')
+        saved = {**expected, 'requestId': str(uuid.uuid4())}
+        save(journal, saved)
+    if 'taskId' not in saved:
+        body = {key: saved[key] for key in ('videoKey', 'bindingSha256', 'requestId')}
+        if audit_sha is not None:
+            body['machineAuditSha256'] = audit_sha
+        result = await request(client, 'POST', '/api/motion-agent/v1/local-tasks',
+                               headers={'X-Motion-Agent-Token': token}, json=body)
+        assigned = result.json()
+        if assigned.get('videoKey') != video:
+            raise ValueError('local task response has a different video/part')
+        saved['taskId'] = str(uuid.UUID(assigned['taskId']))
+        save(journal, saved)
+    result = await prepare(client, token, directory, None, base_url, saved['taskId'], video)
+    if result['status'] == 'idle':
+        return {'status': 'waiting_for_claim', 'taskId': saved['taskId'], 'videoKey': video}
+    return result
+
+
 async def prepare(client, token, directory, video_id, base_url, task_id=None, video=None):
     directory = Path(directory)
+    journal = directory / 'local-intake.json'
+    if journal.exists():
+        local = json.loads(journal.read_bytes())
+        if not task_id or task_id != local.get('taskId') or local['origin'] != origin(base_url) or video != local['videoKey']:
+            raise ValueError('resume the original local intake')
     if task_id is not None:
         task_id = str(uuid.UUID(task_id))
     expected_identity = {}
@@ -282,7 +325,11 @@ def main():
     video_args.add_argument('--video', type=checked_video, help='标准业务键，例如 BV1MKbY6JECF_p1')
     video_args.add_argument('--video-id', type=int, help='旧数字ID兼容入口')
     commands = parser.add_subparsers(dest='command', required=True)
-    preparation = commands.add_parser('prepare'); preparation.add_argument('--task-id'); commands.add_parser('receipt'); commands.add_parser('heartbeat')
+    preparation = commands.add_parser('prepare')
+    source = preparation.add_mutually_exclusive_group()
+    source.add_argument('--task-id')
+    source.add_argument('--local-input', type=Path, help='本机动画线程按离线 input.json 申请对应视频任务')
+    commands.add_parser('receipt'); commands.add_parser('heartbeat')
     delivery = commands.add_parser('deliver')
     delivery.add_argument('--production-stopped', action='store_true', required=True)
     delivery.add_argument('--assets-dir', type=Path, required=True); delivery.add_argument('--qa-file', type=Path, required=True)
@@ -323,6 +370,8 @@ def main():
             import httpx
             async with httpx.AsyncClient(base_url=base_url, timeout=60, follow_redirects=False) as client:
                 if args.command == 'prepare':
+                    if args.local_input is not None:
+                        return await prepare_local(client, token, args.state_dir, base_url, args.video, args.local_input)
                     return await prepare(client,token,args.state_dir,args.video_id,base_url,args.task_id,args.video)
                 state = json.loads((args.state_dir/'state.json').read_bytes())
                 matches_video(state,args.video,args.video_id)
@@ -337,13 +386,35 @@ def main():
         with transaction(args.state_dir):
             result = asyncio.run(run())
         print(json.dumps(result,ensure_ascii=False))
+        if result.get('status') == 'waiting_for_claim':
+            raise SystemExit(3)
         if result.get('status') in ('superseded','rejected','cancelled','failed','execution_unknown') or (result.get('status') == 'integrated' and result.get('selected') is not True):
             raise SystemExit(2)
     except Exception as exc:
         # Deliberately do not print request URLs, headers, token or source contents.
         code = getattr(exc, 'scene_interface_code', None)
         if not code and isinstance(exc, ValueError) and str(exc).startswith('SCENE_'):code=str(exc)
-        print('motion delivery stopped: '+(code if isinstance(code,str) and re.fullmatch(r'SCENE_[A-Z_]+',code) else type(exc).__name__),file=sys.stderr)
+        reason = code if isinstance(code, str) and re.fullmatch(r'SCENE_[A-Z_]+', code) else type(exc).__name__
+        response = getattr(exc, 'response', None)
+        if response is not None:
+            status = response.status_code
+            if status == 401:
+                reason = 'HTTP 401：动画制作凭据无效、已停用或已到期；请核对本机制作身份'
+            elif args.command == 'prepare' and args.local_input and response.request.url.path.endswith('/local-tasks'):
+                try:
+                    detail = response.json().get('detail')
+                except (ValueError, AttributeError):
+                    detail = None
+                code = detail.get('code') if isinstance(detail, dict) else ''
+                reasons = {'MOTION_LOCAL_AGENT_NOT_ENABLED': '服务器尚未授权这个本机制作身份建单',
+                           'MOTION_LOCAL_SOURCE_CHANGED': '线上正文或组件已更新，请重新核对冻结输入',
+                           'MOTION_LOCAL_TASK_EXISTS': '该视频已有进行中的任务，请沿原任务继续'}
+                reason = f'HTTP {status}：' + reasons.get(code, '本机建单未成功，请保留原状态目录')
+                if code == 'MOTION_LOCAL_TASK_EXISTS' and re.fullmatch(r'[0-9a-f-]{36}', str(detail.get('taskId', ''))):
+                    reason += ' ' + detail['taskId']
+            else:
+                reason = f'HTTP {status}，请保留原状态目录并核对任务回执'
+        print('motion delivery stopped: ' + reason, file=sys.stderr)
         raise SystemExit(1)
 
 if __name__ == '__main__':

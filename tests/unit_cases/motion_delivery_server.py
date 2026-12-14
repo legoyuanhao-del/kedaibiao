@@ -5,6 +5,7 @@ import hashlib
 import httpx
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -165,10 +166,44 @@ class DeliveryServer(unittest.TestCase):
         with self.db() as db:self.assertEqual(db.execute('SELECT count(*) n FROM motion_artifacts').fetchone()['n'],1)
 
 
+    def test_local_thread_admission(self):
+        route = '/api/motion-agent/v1/local-tasks'
+        body = {'videoKey': 'BV1234567890_p1',
+                'bindingSha256': tasks.digest(tasks.encoded(self.binding)),
+                'requestId': '0ad41317-e203-4dd0-9e02-f75134f1771f'}
+        def post(agent, **changes):
+            return self.client.post(route, headers=self.headers(agent), json={**body, **changes})
+        with patch.dict(os.environ, BLIH_MOTION_LOCAL_AGENT_ID=''):
+            self.assertEqual(post(self.a).status_code, 403)
+        with patch.dict(os.environ, BLIH_MOTION_LOCAL_AGENT_ID=self.a['agentId']):
+            self.assertTrue(auth.allowed('POST', route))
+            self.assertEqual(post(self.b).status_code, 403)
+            self.assertEqual(self.client.post(route, json=body).status_code, 401)
+            self.assertEqual(post(self.a, agentId=self.b['agentId']).status_code, 422)
+            self.assertEqual(post(self.a, bindingSha256='0'*64).status_code, 409)
+            first = post(self.a)
+            self.assertEqual(first.status_code, 200, first.text)
+            self.assertEqual(post(self.a).json()['taskId'], first.json()['taskId'])
+            self.assertEqual(post(self.a, videoKey='BV1234567890_p2').status_code, 409)
+            conflict = post(self.a, requestId='71c21ab8-8454-418c-8562-dc9f98b115f1')
+            self.assertEqual(conflict.status_code, 409)
+            self.assertEqual(conflict.json()['detail']['taskId'], first.json()['taskId'])
+            auth.revoke_agent(self.a['agentId'])
+            self.assertEqual(post(self.a).status_code, 401)
+        with self.db() as db:
+            self.assertEqual(db.execute('SELECT count(*) n FROM motion_tasks').fetchone()['n'], 1)
+
     def test_current_j28_through_cli_asgi_and_same_package_no_second_put(self):
+        self.exercise_http_delivery(local=False)
+
+    def test_local_thread_recovers_open_then_rejects_unchecked_package(self):
+        with patch.dict(os.environ, BLIH_MOTION_LOCAL_AGENT_ID=self.a['agentId']):
+            self.exercise_http_delivery(local=True)
+
+    def exercise_http_delivery(self, local):
         self.binding = {'analysisId': 508, 'articleSha256': 'a' * 64,
                         'components': [{'componentId': 'core', 'sha256': 'b' * 64}]}
-        task = self.task(self.a)
+        task = None if local else self.task(self.a)
         scene = self.root / "scene"
         scene.mkdir()
         scene_text = "export default {prepareFrame(){},resize(){}};\n"
@@ -194,9 +229,35 @@ class DeliveryServer(unittest.TestCase):
             transport = httpx.ASGITransport(app=self.app)
             async with httpx.AsyncClient(transport=transport, base_url="http://localhost",
                                         event_hooks={"request": [capture]}) as client:
-                await delivery.prepare(client, self.a["token"], directory, 69, "http://localhost", task["taskId"])
+                if local:
+                    offline = self.root / 'offline.json'
+                    offline.write_bytes(delivery.canonical({
+                        'video': {'bvid': 'BV1234567890', 'page_number': 1},
+                        'binding': self.binding,
+                    }))
+                    async def lose_first_response(response):
+                        if response.request.url.path.endswith('/local-tasks'):
+                            raise httpx.ReadError('lost response')
+                    params = (client, self.a['token'], directory, 'http://localhost',
+                              'BV1234567890_p1', offline)
+                    client.event_hooks['response'].append(lose_first_response)
+                    with self.assertRaises(httpx.ReadError):
+                        await delivery.prepare_local(*params)
+                    client.event_hooks['response'].clear()
+                    await delivery.prepare_local(*params)
+                    with self.db() as db:
+                        self.assertEqual(db.execute('SELECT count(*) n FROM motion_tasks').fetchone()['n'], 1)
+                    self.assertTrue((directory / 'input.json').exists())
+                else:
+                    await delivery.prepare(client, self.a["token"], directory, 69, "http://localhost", task["taskId"])
                 args = (client, self.a["token"], directory, assembled, qa, "隔离作品", "隔离绑定",
                         {"name": "J28 fixture", "version": "j28-standard"})
+                if local:
+                    with self.assertRaises(httpx.HTTPStatusError) as failure:
+                        await delivery.deliver(*args)
+                    self.assertEqual(failure.exception.response.status_code, 422)
+                    self.assertIn('machine player audit', failure.exception.response.text)
+                    return None
                 first = await delivery.deliver(*args)
                 self.assertTrue(first["selected"])
                 self.assertEqual(first["status"], "integrated")
@@ -207,6 +268,9 @@ class DeliveryServer(unittest.TestCase):
                 return first
 
         receipt = asyncio.run(exercise())
+        if local:
+            self.assertEqual(self.visible(), [])
+            return
         row = self.visible()[0]
         self.assertEqual(row["artifactId"], receipt["artifactId"])
         self.assertEqual(row["adapterVersion"], "j28-standard-v1")

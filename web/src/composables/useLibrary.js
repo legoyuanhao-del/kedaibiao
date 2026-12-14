@@ -46,7 +46,7 @@ export function useLibrary() {
   }
 
   function paramsFor(filters, pageOffset = 0) {
-    const params = { limit: PAGE_SIZE, offset: pageOffset, sort: filters.sort || DEFAULT_SORT }
+    const params = { cards: 1, limit: PAGE_SIZE, offset: pageOffset, sort: filters.sort || DEFAULT_SORT }
     if (filters.creatorId) params.creator_id = filters.creatorId
     if (filters.nodeId) params.node_id = filters.nodeId
     if (filters.search?.trim()) {
@@ -60,14 +60,15 @@ export function useLibrary() {
   }
 
   async function previewFilters(filters) {
-    const res = await listVideos({ ...paramsFor(filters), limit: 1, with_facets: '1' })
+    const res = await listVideos({ ...paramsFor(filters), limit: 1, with_facets: '1', facets_only: '1' })
     if (Array.isArray(res)) throw new Error('筛选预览接口尚未就绪，请更新服务端')
     return { total: Number(res.total) || 0, creators: res.creators || [], nodes: res.nodes || [] }
   }
 
   async function fetchVideos(reset) {
     const params = paramsFor(snapshotFilters(), offset.value)
-    if (reset) params.with_facets = '1'
+    if (reset) params.with_creators = '1'
+    else params.with_page = '1'
     const res = await listVideos(params)
     const items = Array.isArray(res) ? res : (res.items || [])
     return {

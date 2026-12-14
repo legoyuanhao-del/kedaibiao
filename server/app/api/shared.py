@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from app.core.config import CONFIG_DIR, LIBRARY_DIR, ROOT_DIR, load_llm_config
 from app.services import safety_refusal
+from ..services import subject_correction_notes
 
 EXTENSION_DIR = ROOT_DIR / "extension"
 STRUCTURING_WALL_TIMEOUT_SECONDS = 240
@@ -165,7 +166,7 @@ def _mechanical_refine(
     transcript: str,
     job_id: str | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    """② 机械轮：格式规范化（调用方已做 normalize_disclaimer）+ 关键信息缺失检测。
+    """② 机械轮：关键信息缺失检测。
 
     返回 (analysis, missing_info)。missing_info 是给③的“线索”，只标候选，不判定补不补。
     """
@@ -497,8 +498,8 @@ def _creator_allowed_condition(alias: str = "v") -> str:
     # Merged units inherit the original owner's block even if their creator_id is absent.
     return (f"NOT EXISTS (SELECT 1 FROM creator_blocks cb JOIN creators bc "
             f"ON LTRIM(TRIM(bc.mid),'0')=cb.mid WHERE cb.status IN ('pending_hidden','blocked') "
-            f"AND (bc.id={alias}.creator_id OR EXISTS (SELECT 1 FROM videos bv "
-            f"WHERE bv.bvid={alias}.parent_bvid AND bv.creator_id=bc.id)))")
+            f"AND bc.id IN (SELECT {alias}.creator_id UNION ALL SELECT bv.creator_id "
+            f"FROM videos bv WHERE bv.bvid={alias}.parent_bvid))")
 
 
 def _visible_video_condition(alias: str = "v") -> str:
@@ -2013,6 +2014,12 @@ async def _generate_analysis(
         raise LLMError("专题写作返回空正文，拒绝发布和收费")
     # 原始第一遍底稿不可被机械排版/补全/第二遍结构化覆盖。
     parsed.setdefault("writing", {})["draft_markdown"] = analysis
+    notes = []
+    if writing_composition:
+        source_sentences = writing_composition.get("transcript", transcript).splitlines()
+        analysis, notes = subject_correction_notes.split(analysis, source_sentences)
+        if not subject_correction_notes.has_article(analysis):
+            raise LLMError("专题写作缺少正文，拒绝发布和收费")
     analysis = strip_leading_article_title(analysis)
     if not analysis.strip():
         raise LLMError("专题写作只有总标题，缺少正文")
@@ -2039,12 +2046,10 @@ async def _generate_analysis(
     if not analysis_ok:
         logger.warning("类型化分析自由文本健全检查：video_id=%s reason=%s", video_id, analysis_reason)
         archive_llm_output(analysis, task="analysis_free_text_sanity", reason=analysis_reason)
-    # C4①：文末「存疑与需核验」若退化成 `---` + 粗体行，落库前机械提升为编号 ## 章节。
-    # 纯格式规范化——一个字不增删，只换标记（blueprint 总纲第 7 条：格式是否合规属代码职责）。
-    # 内容缺失（missing）代码造不出来，函数内部已拒绝处理，仍由 S2 的告警暴露。
-    analysis, disclaimer_fixed = analysis_protocol.normalize_disclaimer_section(analysis)
-    if disclaimer_fixed and job_id:
-        append_job_log(job_id, "已机械修正文末「存疑与需核验」格式（粗体行 → 编号 ## 章节）")
+    if not writing_composition:
+        analysis, disclaimer_fixed = analysis_protocol.normalize_disclaimer_section(analysis)
+        if disclaimer_fixed and job_id:
+            append_job_log(job_id, "已机械修正文末「存疑与需核验」格式（粗体行 → 编号 ## 章节）")
 
     # C10：写后机械校验——应有「关键人物」节却没有 → 显式告警（默认不自动重跑）。
     # 重跑开关开启时用同一写作组合重写一次；官方链仍按主模型路由。
@@ -2059,11 +2064,12 @@ async def _generate_analysis(
             new_article, rerun_provider = await chat_completion(
                 writing_composition["final_prompt"], task="deep_analysis", model=rerun_model,
             )
+            new_article, new_notes = subject_correction_notes.split(new_article, source_sentences)
             new_article = strip_leading_article_title(new_article)
-            new_article, _disc_fixed = analysis_protocol.normalize_disclaimer_section(new_article)
             kp_after = _key_people_check(video_id, new_article, job_id)
-            if not kp_after["missing"]:
+            if subject_correction_notes.has_article(new_article) and not kp_after["missing"]:
                 analysis = new_article
+                notes = new_notes
                 kp = kp_after
                 if job_id:
                     append_job_log(
@@ -2092,8 +2098,9 @@ async def _generate_analysis(
             refined, refine_result = await _check_and_supplement(analysis, missing_info, transcript, job_id)
             parsed["mechanical_checks"]["c8_refine"] = refine_result
             if refine_result.get("supplemented"):
+                refined, _ = subject_correction_notes.split(refined, ())
                 refined = strip_leading_article_title(refined)
-                if refined.strip():
+                if subject_correction_notes.has_article(refined):
                     analysis = refined
             if job_id:
                 append_job_log(
@@ -2105,6 +2112,8 @@ async def _generate_analysis(
             if job_id:
                 append_job_log(job_id, f"C8②③失败（{refine_exc.__class__.__name__}），保留原正文：{str(refine_exc)[:200]}")
 
+    if notes:
+        parsed["structure"]["correction_notes"] = notes
     version_id = save_analysis(
         video_id, video_type, provider.name, provider.model, analysis,
         json.dumps(parsed, ensure_ascii=False),
@@ -2600,11 +2609,11 @@ async def run_structuring_pass_for_analysis(
         }
         total_batches = len(staged["relation_batches"]) + len(staged["semantic_batches"]) + len(staged.get("stock_summary_batches") or [])
         status = "completed" if failed_batches == 0 else ("partial" if successful_batches else "failed")
-        # S2/C4①：机械校验写作要求第 9 条——文末「存疑与需核验」必须是最后一个带编号的 ## 章节。
-        # 只检测可观测性，绝不改写正文；不合规留 warning 供日后统计发生率。
-        disclaimer_reason = analysis_protocol.check_disclaimer_section_malformed(article_markdown)
-        if disclaimer_reason:
-            all_warnings.append(f"disclaimer_section_malformed:{disclaimer_reason}")
+        writing_meta = parsed.get("writing")
+        if not isinstance(writing_meta, dict) or writing_meta.get("protocol_version") != prompt_composer.WRITING_PROTOCOL_VERSION:
+            disclaimer_reason = analysis_protocol.check_disclaimer_section_malformed(article_markdown)
+            if disclaimer_reason:
+                all_warnings.append(f"disclaimer_section_malformed:{disclaimer_reason}")
         structure_meta.update({
             "status": status,
             "composition_ids": {

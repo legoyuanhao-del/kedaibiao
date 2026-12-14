@@ -11,7 +11,7 @@ from app.core.database import get_db
 
 _TASK = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 _ALLOWED = {
-    'POST': [r'/api/motion-agent/v1/claims', rf'/api/motion-agent/v1/tasks/{_TASK}/(?:heartbeat|failure|claim)'],
+    'POST': [r'/api/motion-agent/v1/local-tasks', r'/api/motion-agent/v1/claims', rf'/api/motion-agent/v1/tasks/{_TASK}/(?:heartbeat|failure|claim)'],
     'GET': [rf'/api/motion-agent/v1/tasks/{_TASK}/(?:input|receipt)'],
     'PUT': [rf'/api/motion-agent/v1/tasks/{_TASK}/artifact'],
 }
@@ -32,9 +32,10 @@ def authenticate(token: str) -> dict:
     return {'id': agent['id'], 'expires_at': agent['expires_at']}
 
 def assert_active(db, agent_id: str):
-    row = db.execute('SELECT enabled,expires_at FROM motion_agents WHERE id=?', (agent_id,)).fetchone()
+    row = db.execute('SELECT enabled,expires_at,created_by FROM motion_agents WHERE id=?', (agent_id,)).fetchone()
     if not row or not row['enabled'] or row['expires_at'] <= time.time():
         raise HTTPException(401, 'invalid motion credential')
+    return row
 
 def create_agent(name: str, lifetime_seconds: int, user_id: int) -> dict:
     if type(lifetime_seconds) is not int or not 60 <= lifetime_seconds <= 2592000:

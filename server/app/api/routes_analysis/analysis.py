@@ -248,7 +248,7 @@ def _assert_analysis_generation_gate(
         formal = _job_aware_formal_summary(video_id, db=db)
         if not formal or not str(formal.get('content_markdown') or '').strip():
             raise HTTPException(status_code=409, detail="缺少正式全文梳理，不能生成专题或组件。")
-    if require_knowledge and (str((current or {}).get("knowledge_status") or "") != "knowledge" or classification_v2.completion_state(db, current) != "completed"):
+    if require_knowledge and not classification_v2.ready_for_typed_analysis(db, current):
         raise HTTPException(status_code=409, detail="尚未形成当前知识类分类，不能生成类型化分析或组件。")
     if analysis_id is not None:
         analysis = db.execute(
@@ -380,14 +380,15 @@ async def _ensure_analysis_pipeline(
     template_id: str | None = None,
     include_analysis: bool = True,
     force_classify: bool = False,
+    for_typed: bool = False,
 ) -> dict[str, Any]:
     """按依赖顺序补齐：标准总结 → 新判定器分类（video_classifications）→ 类型化分析。
 
     用于用户直接点击后置步骤（类型化分析、抽卡 2.0、重跑分析）时自动补全前置。
     - include_analysis=False：只补齐到「类型化分析」之前（用于生成/重跑分析自身）。
     - include_analysis=True：补齐到类型化分析完成（用于抽卡 2.0 等再后置步骤）。
-    - force_classify=True：显式重判分类（blueprint §2.12.4）——绕过"已有分类跳过"，
-      让判据改进能作用于存量；默认 False 保持正常链路不变。
+    - for_typed=True：为专题准备前置，可复用有效的一级分类，保留其待细分状态。
+    - force_classify=True：显式重判分类（blueprint §2.12.4），绕过已有分类复用。
     - 第二环判定失败立即停止，失败候选由任务收尾撤回；不以旧模板掩盖失败。
     """
     result: dict[str, Any] = {"video_id": video_id}
@@ -430,13 +431,21 @@ async def _ensure_analysis_pipeline(
         )
         if safety_refusal.artifact_refused(result["formal_summary"], "formal_summary"):
             raise safety_refusal.FormalSummaryRefused(safety_refusal.REASON)
-    result["classification_v2"] = await _maybe_classify_v2(video_id, job_id, force=force_classify)
+    with get_db() as db:
+        reuse = not force_classify and (for_typed or include_analysis) and (
+            classification_v2.ready_for_typed_analysis(db, classification_v2.for_job(db, video_id, job_id))
+        )
+    if reuse:
+        result["classification_v2"] = {"status": "skipped", "reason": "already_classified"}
+    else:
+        result["classification_v2"] = await _maybe_classify_v2(video_id, job_id, force=force_classify)
     if result['classification_v2'].get('status') == 'failed':
         raise RuntimeError(result['classification_v2'].get('error') or '分类失败')
+    if not include_analysis:
+        return result
     with get_db() as db:
-        classification = classification_v2.for_job(db, video_id, job_id)
-        ready = classification_v2.completion_state(db, classification) == "completed" and classification["knowledge_status"] == "knowledge"
-    if include_analysis and ready and not _has_official_analysis(video_id):
+        ready = classification_v2.ready_for_typed_analysis(db, classification_v2.for_job(db, video_id, job_id))
+    if ready and not _has_official_analysis(video_id):
         _auto_subcategory_log(job_id, "依赖链补全：需要先生成类型化分析")
         result["analysis"] = await _generate_video_artifact(
             video_id, "analysis", force=force, job_id=job_id, template_id=template_id
@@ -1900,6 +1909,7 @@ def _chain_db_snapshot(video_id: int) -> dict[str, Any]:
     with get_db() as db:
         classification = classification_v2.for_job(db, video_id, job_id)
         classification_state = classification_v2.completion_state(db, classification)
+        typed_ready = classification_v2.ready_for_typed_analysis(db, classification)
         analysis = db.execute(
             f"""
             SELECT id, content_markdown, content_json
@@ -1919,7 +1929,8 @@ def _chain_db_snapshot(video_id: int) -> dict[str, Any]:
         "classification": _chain_step(classification_state,
             knowledge_status=(classification or {}).get('knowledge_status'),
             node_id=(classification or {}).get('node_id'),
-            analysis_type_id=(classification or {}).get('analysis_type_id')),
+            analysis_type_id=(classification or {}).get('analysis_type_id'),
+            typed_ready=typed_ready),
         "typed_analysis": _chain_step("not_started"),
         "components": _chain_step("not_started", count=0),
     }
@@ -1961,7 +1972,12 @@ def _chain_db_snapshot(video_id: int) -> dict[str, Any]:
 
 def _chain_overall_status(snapshot: dict[str, Any], scope: str) -> str:
     names = _CHAIN_STEP_NAMES[:2] if scope == "standardize" else _CHAIN_STEP_NAMES
-    statuses = [snapshot["steps"][name]["status"] for name in names]
+    steps = snapshot["steps"]
+    statuses = [
+        "completed" if name == "classification" and scope != "standardize" and steps[name].get("typed_ready")
+        else steps[name]["status"]
+        for name in names
+    ]
     if "failed" in statuses:
         return "failed"
     if "pending" in statuses:
@@ -2054,7 +2070,9 @@ async def _ensure_chain_standardize_impl(video_id: int, job_id: str, scope: str)
     """全文与分类共同构成一期前置，既有正文不重写。"""
     update_job(job_id, stage="chain_formal_summary", stage_label="补齐全文梳理与分类", progress=12, video_id=video_id)
     try:
-        pipeline = await _ensure_analysis_pipeline(video_id, job_id, force=False, include_analysis=False)
+        pipeline = await _ensure_analysis_pipeline(
+            video_id, job_id, force=False, include_analysis=False, for_typed=scope == "typed",
+        )
     except safety_refusal.FormalSummaryRefused:
         _chain_fail(job_id, video_id, scope, "formal_summary", safety_refusal.REASON)
     snapshot = _chain_db_snapshot(video_id)
@@ -2138,8 +2156,11 @@ async def _ensure_chain_standardize(video_id: int, job_id: str, scope: str) -> d
 async def _ensure_chain_typed_impl(video_id: int, job_id: str) -> dict[str, Any]:
     """专题严格依赖全文和分类，再处理正文与有效结构。"""
     standard_state = await _ensure_chain_standardize(video_id, job_id, "typed")
-    if standard_state["steps"]["classification"]["status"] == "pending":
+    classification = standard_state["steps"]["classification"]
+    if classification["status"] == "pending" and not classification.get("typed_ready"):
         return standard_state
+    if not standard_state["non_knowledge"] and not classification.get("typed_ready"):
+        _chain_fail(job_id, video_id, "typed", "classification", "缺少有效的专题分类和分析类型")
     # 类型化入口可能替用户补做 A。A 一旦完整完成，立即固定为单独结算；
     # 后续 B 失败只释放 B，不能把已完成 A 也退回。
     from app.services.jobs import settle_job_segment
@@ -2236,7 +2257,10 @@ def _analysis_quote(video_id: int, scope: str) -> dict[str, Any]:
         if not visible:
             raise HTTPException(404, "video not found")
     snapshot = _chain_db_snapshot(video_id)
-    a_complete = _standard_segment_is_complete(video_id)
+    a_complete = _standard_segment_is_complete(video_id) or (
+        scope != "standardize" and snapshot["steps"]["formal_summary"]["status"] == "completed"
+        and snapshot["steps"]["classification"]["typed_ready"]
+    )
     b_complete = all(snapshot["steps"][name]["status"] == "completed" for name in ("typed_analysis", "components"))
     missing = ([] if a_complete else ["A"]) + (["B"] if scope != "standardize" and not b_complete and not snapshot["non_knowledge"] else [])
     active = find_active_job_by_bvid(_analysis_job_target(video))
@@ -2540,13 +2564,6 @@ async def _job_generate_artifact(job_id: str, params: dict[str, Any]) -> dict[st
                 require_formal=(artifact_type == "analysis"),
                 require_knowledge=(artifact_type == "analysis"),
             )
-        # Phase 1-A：如果用户直接点「类型化分析」，但还没有标准总结/类型化分析，
-        # 入口已要求正式前置，worker 只复核，不能先烧模型再补前置。
-        if artifact_type == "analysis":
-            await _ensure_analysis_pipeline(
-                video_id, job_id, force=force, template_id=template_id, include_analysis=False
-            )
-
         result = await _generate_video_artifact(
             video_id,
             artifact_type,

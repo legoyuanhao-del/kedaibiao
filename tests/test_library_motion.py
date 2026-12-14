@@ -30,6 +30,20 @@ def run():
     with TestClient(create_app()) as c:
         def listing(**params):
             r=c.get('/api/videos',params={'with_facets':'1','include_parts':'true','limit':100,**params});assert r.status_code==200,r.text;return r.json()
+        exporter = tasks.exporter()
+        with patch.object(exporter, 'batch_component_fingerprints',
+                          wraps=exporter.batch_component_fingerprints) as fingerprint:
+            cold = listing(content_status='motion', cards=1)
+            assert {v['id'] for v in cold['items']} == {1, 2, 3}
+            fingerprint.assert_called_once()
+            assert len(fingerprint.call_args.args[0]) >= 3
+        for filters in ({}, {'content_status':'motion'}, {'content_status':'analysis,formal','creator_id':1}, {'limit':1,'offset':2}):
+            baseline = listing(**filters)
+            compact = listing(cards=1,**filters)
+            assert all(compact[k]==baseline[k] for k in ('total','nodes','creators','has_more'))
+            assert len(compact['items'])==len(baseline['items'])
+            for small, full in zip(compact['items'],baseline['items']):
+                assert all(v==full[k] for k,v in small.items())
         first=listing(); assert {v['id'] for v in first['items'] if v['has_motion']}=={1,2,3}
         assert all(type(v['has_motion']) is bool for v in first['items'])
         with get_db() as db:

@@ -90,7 +90,7 @@ def make_handler(assembled, origin, steps, token):
     return Handler
 
 
-def run(source, maker, output, shot_step=1, ego='ego-browser', space_id=None, *, grid_mode='desktop-light', diagnose_static=False):
+def run(source, maker, output, shot_step=1, ego='ego-browser', space_id=None, *, grid_mode='desktop-light', diagnose_static=False, keep_assembled=False):
     source, maker, output = preflight(source, maker, output)
     steps = form.read(maker/'content-form.json')['steps']
     if not 1 <= shot_step <= len(steps): raise ValueError('截图步号不在本篇范围内')
@@ -157,6 +157,8 @@ def run(source, maker, output, shot_step=1, ego='ego-browser', space_id=None, *,
                               'sha256':interface.digest(target.read_bytes())}
             if static_failed or not evidence['passed']:
                 raise ValueError('存在硬拦截，详见 selfcheck-result.json 的 static 和 browser.rows')
+            if keep_assembled:
+                assembled.rename(output/'assembled')
             result['passed'] = True
     except Exception as e:
         result['error'] = str(e)[:1000]

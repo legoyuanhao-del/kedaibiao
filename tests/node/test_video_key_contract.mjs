@@ -47,5 +47,5 @@ test('现役逻辑图UI完全移除；网站和插件导出名都有分P',()=>{
   assert.match(detail,/businessVideoKey\(d\.video\)/)
   const extension=readFileSync(new URL('../../extension/content.js',import.meta.url),'utf8')
   assert.ok(extension.includes('${getBvid() || "bili"}_p${getPageNumber()}-全文梳理'))
-  assert.equal(JSON.parse(readFileSync(new URL('../../extension/manifest.json',import.meta.url))).version,'0.1.56')
+  assert.equal(JSON.parse(readFileSync(new URL('../../extension/manifest.json',import.meta.url))).version,'0.1.57')
 })

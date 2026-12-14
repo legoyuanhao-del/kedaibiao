@@ -1,4 +1,5 @@
 import { SITE_NAME } from '../config/brand.js'
+import { CORRECTION_NOTES_TYPE, renderCorrectionNotes } from '@/utils/correctionNotes.js'
 import { MATRIX_READING_TITLE, componentReadingTitle } from '@/utils/componentReadingTitle.js'
 import { renderMarkdownLite } from '@/utils/analysisRender.js'
 import { formatTimestamp } from '@/utils/format.js'
@@ -163,6 +164,7 @@ function renderComponentBody(component) {
   if (component.type === 'paired_cards' || component.type === 'generic_contrast') return `<div class="pairs">${items.map((item) => `<div class="pair-item"><div class="pair-grid"><div class="pair-cell pair-left"><div class="pair-label">${text(item.left_label)}</div><p class="pair-content">${text(item.left_content)}</p></div><div class="pair-relation"><span>${text(item.relation)}</span></div><div class="pair-cell pair-right"><div class="pair-label">${text(item.right_label)}</div><p class="pair-content">${text(item.right_content)}</p></div></div>${renderComponentChildren(item)}</div>`).join('')}</div>`
   if (component.type === 'generic_progression') return `<div class="generic-progression">${items.map((item, index) => `<div class="gp-node"><b>${text(item.title)}</b><span>${text(item.content)}</span></div>${index < items.length - 1 ? '<span class="gp-arrow">→</span>' : ''}`).join('')}</div>`
   if (component.type === 'generic_parallel') return `<div class="generic-parallel">${items.map((item) => `<article class="gpa-object"><h4>${text(item.object_name)}</h4><dl>${(Array.isArray(item.fields) ? item.fields : []).map((field) => `<div class="gpa-field"><dt>${text(field.label)}</dt><dd>${text(field.content)}</dd></div>`).join('')}</dl></article>`).join('')}</div>`
+  if (component.type === CORRECTION_NOTES_TYPE) return renderCorrectionNotes(items)
   if (component.type === 'concept_collection') return `<div class="concept-collection"><div class="concept-tabs">${items.map((item, index) => `<button type="button" class="concept-tab${index === 0 ? ' active' : ''}" data-concept-index="${index}">${text(item.canonical_name)}${item.aliases?.length ? `<small>· ${text(item.aliases.join(' / '))}</small>` : ''}</button>`).join('')}</div>${items.map((item, index) => `<section class="concept-panel${index === 0 ? ' active' : ''}" data-concept-panel="${index}"><h4>${text(item.canonical_name)}</h4><p>${text(item.definition_snapshot || item.context || item.importance_reason || '暂未沉淀资料')}</p></section>`).join('')}</div>`
   if (component.type === 'stock_holdings_summary') return `<div class="asset-card-grid">${items.map((item) => `<article class="asset-analysis-card"><header><strong>${text(item.stock_name || '未提供')}</strong><span class="asset-position-badge">${text(item.position_status || '状态未说明')}</span></header><p><b>代码：</b>${text(item.stock_code || '未提供')}</p><p><b>板块：</b>${text(item.sector || '未提供')}</p><p><b>逻辑与估值：</b>${text(item.investment_logic || '未提供')}</p><p><b>本期操作：</b>${text(item.period_change || '未提供')}</p><p><b>预期与风险：</b>${text(item.outlook_risk || '未提供')}</p></article>`).join('')}</div>`
   return `<div class="cc-fallback">${component.fallback_markdown ? renderMarkdownLite(component.fallback_markdown) : '<p>此组件类型暂不支持独立展示。</p>'}</div>`
@@ -206,12 +208,13 @@ async function renderAnalysisExportContent(tab) {
     not_started: '尚未开始',
   })[status] || (status ? '状态待确认' : '未记录')
   const meta = analysisSourceMeta(source)
-  const plan = await buildComponentPlan(source)
+  const plan = await buildComponentPlan(source.content_markdown ? source : { ...source, content_markdown: markdown })
+  const appendices = (plan?.tail || []).map((component) => renderComponentCardExport(component)).join('')
   const bodyHtml = plan?.bodyOnly
-    ? renderMarkdownLite(plan.markdown || markdown)
-    : plan
-      ? `${plan.segments.map((segment) => segment.kind === 'component' ? renderComponentCardExport(segment.component) : renderMarkdownLite(segment.text)).join('')}${plan.tail.map((component) => renderComponentCardExport(component)).join('')}${plan.fallbacks.map((fallback) => `<div class="cc-unresolved">${fallback.title ? `<p class="cc-unresolved-title">${escapeHtml(fallback.title)}</p>` : ''}${fallback.html}</div>`).join('')}`
-      : (markdown.trim() ? renderMarkdownLite(markdown) : '<p class="analysis-export-empty">这份分析尚未返回正文。</p>')
+    ? renderMarkdownLite(plan.markdown || markdown) + appendices
+    : plan && !plan.legacyBody
+      ? `${plan.segments.map((segment) => segment.kind === 'component' ? renderComponentCardExport(segment.component) : renderMarkdownLite(segment.text)).join('')}${appendices}${plan.fallbacks.map((fallback) => `<div class="cc-unresolved">${fallback.title ? `<p class="cc-unresolved-title">${escapeHtml(fallback.title)}</p>` : ''}${fallback.html}</div>`).join('')}`
+      : (markdown.trim() ? renderMarkdownLite(markdown) : '<p class="analysis-export-empty">这份分析尚未返回正文。</p>') + appendices
   return `<div class="analysis-export-meta">
       ${meta.length ? meta.map((line) => `<span>${escapeHtml(line)}</span>`).join('') : '<span>来源信息未记录</span>'}
       <span>内容整理：${escapeHtml(contentStatus)}</span>
@@ -288,6 +291,12 @@ export function exportDocumentStyle() {
     .export-tab-panel.on{display:block;}
     .analysis-export-meta{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 0 18px;color:#61666d;font-size:12px;}
     .analysis-export-meta span{padding:3px 8px;border-radius:999px;background:#f6f7f9;}
+    .correction-notes{list-style:none;margin:0;padding:0;overflow-wrap:anywhere}
+    .correction-note{padding:7px 0;margin:0}.correction-note+.correction-note{border-top:1px solid #e6e8ef}
+    .correction-kind{display:inline-block;padding:1px 7px;border-radius:5px;background:#e4edf9;color:#365478;font-size:12px;font-weight:700}
+    .correction-kind-uncertain{background:#faedce;color:#745416}
+    .correction-note dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:2px 10px;margin:5px 0 0}
+    .correction-note dt{color:#606775;font-size:12px;font-weight:650}.correction-note dd{margin:0;white-space:pre-wrap}
     .analysis-export-body,.analysis-export-components{margin:20px 0;}
     .analysis-export-components>h3,.analysis-export-body>h3{font-size:16px;margin-bottom:10px;}
     .analysis-export-component{border:1px solid #dfe4ea;border-radius:10px;padding:14px 16px;margin:12px 0;background:#fcfdff;}
@@ -397,6 +406,16 @@ export function getActivePanelHtml(contentRef) {
   if (!contentRef) return ''
   const panel = contentRef.querySelector('.panel')
   if (!panel) return ''
+  if (panel.querySelector?.('.guide, .timeline')) {
+    // 导出保留完整笔记和时间文字，移除只能在阅读器中使用的按钮。
+    const copy = panel.cloneNode(true)
+    copy.querySelectorAll('.timeline details').forEach(row => { row.open = true })
+    copy.querySelectorAll('.timeline header button').forEach(button => button.remove())
+    copy.querySelectorAll('.guide button, .timeline button').forEach(button => {
+      button.replaceWith(button.textContent.replace(/ ↗$/, '') + ' ')
+    })
+    return copy.innerHTML
+  }
   return panel.innerHTML
 }
 

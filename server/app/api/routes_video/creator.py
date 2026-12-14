@@ -17,7 +17,6 @@ def _creator_home_payload(creator_id: int, viewer: dict[str, Any] | None = None)
     with get_db() as db:
         from app.services.library_motion import playable_video_ids
         db.execute('BEGIN')
-        motion_ids = playable_video_ids(db)
         register_outline_reader(db)
         creator = db.execute("SELECT * FROM creators WHERE id = ?", (creator_id,)).fetchone()
         if not creator:
@@ -44,7 +43,9 @@ def _creator_home_payload(creator_id: int, viewer: dict[str, Any] | None = None)
         ).fetchall()
         # 作者主页视频列表行要显示完整领域路径：批量补新分类（只读）
         _attach_new_classification(db, rows)
-        for row in rows: row['has_motion'] = row['id'] in motion_ids
+        motion_ids = playable_video_ids(db, {row['id'] for row in rows})
+        for row in rows:
+            row['has_motion'] = row['id'] in motion_ids
         decisions = {row["bvid"]: row["decision"] for row in db.execute("SELECT bvid, decision FROM bv_merge_state").fetchall()}
         pending = db.execute(
             f"""SELECT v.bvid, v.imported_by FROM videos v

@@ -279,6 +279,13 @@ def add_content_cluster(
     )
     if any(normalize_node_name(row["name"]) == normalize_node_name(name) for row in siblings):
         raise ValueError(f"父节点下已存在同名分类：{name}")
+    if depth == 2:
+        count = conn.execute(
+            """SELECT COUNT(*) AS total FROM taxonomy_nodes WHERE version_id=? AND parent_id=?
+               AND depth=2 AND content_status='active'""", (version_id, parent_node_id)
+        ).fetchone()["total"]
+        if count >= 5:
+            raise ValueError("每个一级学科最多保留 5 个二级分类，请先合并或调整已有分类")
     token = f"op-{uuid4().hex}"
     cur = conn.execute(
         """
@@ -439,6 +446,11 @@ def visible_node_ids(conn: sqlite3.Connection, video_where_sql: str | None = Non
         "SELECT id, parent_id, content_status FROM taxonomy_nodes WHERE version_id = ?",
         (version_id,),
     ).fetchall()
+    return active_paths_for_content(node_rows, content_ids)
+
+
+def active_paths_for_content(node_rows, content_ids):
+    """Nodes with content and their ancestors, provided the entire path is active."""
     by_id = {int(r["id"]): r for r in node_rows}
     keep: set[int] = set()
     for nid in content_ids:

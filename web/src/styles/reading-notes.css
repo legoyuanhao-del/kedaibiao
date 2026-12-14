@@ -1,0 +1,326 @@
+/* 网页和插件共用同一套笔记排版。纸张沿用正文，颜色只标记关系和回看位置。 */
+.note-reading {
+  --note-ink: var(--ui-text, #253633);
+  --note-accent: var(--paper-link, #196c60);
+  --note-rule: color-mix(in srgb, var(--note-ink) 16%, transparent);
+  --note-subtle: color-mix(in srgb, var(--note-accent) 6%, transparent);
+  --note-size: .9375rem;
+}
+.reading-prose.note-reading { --note-size: .875rem }
+.note-reading .component-card[data-component-type] {
+  font-family: inherit;
+  font-size: var(--note-size);
+  line-height: 1.8;
+  color: var(--note-ink);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 1em 0 1.5em;
+  box-shadow: none;
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.note-reading .component-card .cc-head {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  margin: 0 0 .5em;
+  gap: .65em;
+  border: none;
+}
+.note-reading .component-card .cc-head::after,
+.note-reading .note-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--note-rule);
+}
+.note-reading .component-card .cc-head :is(.cc-title, h3) {
+  color: var(--note-accent);
+  font-size: .88em;
+  line-height: 1.6;
+  font-weight: 700;
+  letter-spacing: .07em;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.note-reading .component-card :is(.cc-text, .tl-desc, .ev-explanation, .gc-row > div, .role-function, .gpa-field dd, .gp-node, .gp-node b) {
+  font-size: var(--note-size);
+  line-height: 1.8;
+  color: var(--note-ink);
+  white-space: pre-line;
+}
+.note-reading .component-card :is(.generic-parallel,.cc-parallel,.roles,.cc-roles) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 0;
+}
+.note-reading .component-card :is(.gpa-object,.cc-parallel > article,.role-card,.cc-role) {
+  display: grid;
+  grid-template-columns: minmax(0, 22%) minmax(0, 1fr);
+  column-gap: 1.3em;
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  padding: .65em 0;
+  min-width: 0;
+  align-items: baseline;
+}
+.note-reading .component-card :is(.gpa-object,.cc-parallel > article,.role-card,.cc-role) + :is(.gpa-object,article,.role-card) {
+  border-top: 1px solid var(--note-rule);
+}
+.note-reading .component-card :is(.role-card,.cc-role) > :not(header) { grid-column: 2; margin: 0 }
+.note-reading .component-card :is(.role-name,.cc-role h4,.cc-parallel h4,.gpa-object h4,.gc-row b,.cc-pair-object h4,.cc-progression h4) {
+  font-size: var(--note-size);
+  line-height: 1.65;
+  margin: 0;
+  padding: 0;
+  font-weight: 650;
+  color: var(--note-ink);
+  overflow-wrap: anywhere;
+}
+.note-reading .component-card :is(.gpa-object,.cc-parallel article) dl {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+}
+.note-reading .component-card :is(.gpa-object,.cc-parallel article) dd { margin: 0 }
+.note-reading .component-card .role-name::before { content: none }
+.note-reading .component-card .cc-role > .cc-field:nth-child(2) .cc-field-label { display: none }
+.note-reading .component-card .gc-row {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: .5em 1.5em;
+  align-items: start;
+}
+.note-reading .component-card .gc-row > p,
+.note-reading .component-card .cc-pair-relation {
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  font-size: .88em;
+  color: var(--note-accent);
+  background: transparent;
+}
+.note-reading .component-card :is(.gc-row > div,.cc-pair-object) {
+  background: var(--note-subtle);
+  border: none;
+  border-radius: 2px;
+  padding: .75em 1em;
+  align-self: stretch;
+}
+.note-reading .component-card :is(.gc-row > div:last-of-type,.cc-pair-right) {
+  background: color-mix(in srgb, #b98231 8%, transparent);
+}
+.note-reading .component-card .gc-row span { color: inherit }
+.note-reading .component-card .generic-progression {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  counter-reset: note-step;
+}
+.note-reading .component-card .gp-node {
+  counter-increment: note-step;
+  margin: 0 0 0 .8em;
+  padding: 0 0 1em 1.6em;
+  position: relative;
+}
+.note-reading .component-card .gp-node:not(:last-child) { border-left: 1px solid var(--note-rule) }
+.note-reading .component-card .gp-node::before {
+  content: counter(note-step, decimal-leading-zero);
+  position: absolute;
+  left: -.95em;
+  top: 0;
+  padding: .1em .2em;
+  background: var(--ui-card,#fff);
+  font: 650 .9em/1.6 system-ui;
+  color: var(--note-accent);
+}
+.note-reading .component-card .gp-node span { color: inherit }
+.note-reading .component-card :is(.gp-arrow,.gp-order) { display: none }
+.note-reading .component-card .cc-progression-order { color: var(--note-accent) }
+.note-reading .component-card :is(.ev-item,.cc-evidence) {
+  border: none;
+  padding: .65em 0;
+  border-bottom: 1px solid var(--note-rule);
+  border-radius: 0;
+  background: none;
+}
+.note-reading .note-appendix, .note-reading.note-appendix { display: block; margin: 2.6em 0 0; scroll-margin-top: 5em }
+.note-reading .note-divider {
+  display: flex;
+  gap: 1em;
+  align-items: center;
+  color: var(--note-ink);
+  font-size: 1.2em;
+  font-weight: 700;
+}
+.note-reading .note-appendix .component-card .cc-head::after, .note-reading.note-appendix .component-card .cc-head::after { content: none }
+.note-reading .note-appendix .component-card .cc-head :is(.cc-title,h3), .note-reading.note-appendix .component-card .cc-head :is(.cc-title,h3) { font-size: 1.03em }
+@container (max-width: 32rem) {
+  .note-reading .component-card :is(.gc-row,.gpa-object,.cc-parallel > article,.role-card,.cc-role) {
+    grid-template-columns: minmax(0,1fr);
+    gap: .22em;
+  }
+  .note-reading .component-card :is(.role-card,.cc-role) > :not(header) { grid-column: 1 }
+  .note-reading .component-card :is(.gpa-object h4,.cc-parallel h4,.role-name,.cc-role h4) { color: var(--note-accent) }
+}
+.note-reading .component-card :is(.gpa-object,.cc-parallel article,.cc-role,.cc-progression) h4 {
+  border: none;
+  background: none;
+}
+.note-reading .component-card .cc-progression > li:not(:last-child)::after {
+  color: var(--note-accent);
+}
+/* 允许跨行划线。每一行都克隆左右内边距会撑出正文，尤其在插件窄栏。 */
+.note-reading .markdown-body .analysis-inline-quote,
+.reading-prose.note-reading .analysis-inline-quote {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: linear-gradient(transparent 58%, color-mix(in srgb, #d9a233 29%, transparent) 58%);
+  color: inherit;
+  font-weight: 600;
+}
+.note-reading .component-card :is(.concept-collection,.concept-panel,.cc-concept-panel) {
+  background: transparent;
+  border: none;
+  padding: 0;
+  box-shadow: none;
+}
+.note-reading .component-card :is(.concept-panel,.cc-concept-panel) {
+  margin-top: .8em;
+  padding: .8em 1em;
+  background-color: var(--note-subtle);
+}
+.note-reading .component-card .concept-panel p {
+  font-size: var(--note-size);
+  color: var(--note-ink);
+  line-height: 1.8;
+}
+.note-reading .component-card .concept-reading-context b {
+  display: inline-block;
+  margin-right: .75em;
+  font-size: .86em;
+  color: var(--note-accent);
+}
+.note-reading .component-card :is(.cc-concept-button,.concept-tab) {
+  border-radius: .35em;
+  color: var(--note-ink);
+  background: transparent;
+  border: 1px solid var(--note-rule);
+  font-size: .93em;
+  cursor: pointer;
+}
+.note-reading .component-card :is(.cc-concept-button,.concept-tab)[aria-expanded="true"] {
+  background: var(--note-subtle);
+  color: var(--note-accent);
+  border-color: currentColor;
+}
+
+/* 语义标记：主旨、局部小结、支持信息、术语。字号与纸张由阅读器决定。 */
+.note-reading .note-ink,
+.ink-guide .note-ink {
+  color: var(--pen);
+  background: linear-gradient(transparent 14%, var(--wash) 14% 94%, transparent 94%);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.ink-thesis {
+  --pen: #922844;
+  --wash: #ffd6db;
+}
+.ink-summary {
+  --pen: currentColor;
+  --wash: #e9f4ef;
+}
+.ink-key {
+  --pen: currentColor;
+  --wash: #fff4d9;
+}
+.ink-term {
+  --pen: #44339b;
+  --wash: #e6e0ff;
+}
+.note-reading .note-ink.ink-thesis {
+  font-weight: 800;
+  text-decoration: underline solid #dc6178 .095em;
+  text-underline-offset: .17em;
+}
+.note-reading .note-ink:is(.ink-summary,.ink-key) {
+  color: inherit;
+  font-weight: 650;
+  background: linear-gradient(transparent 26%, var(--wash) 26% 91%, transparent 91%);
+}
+.note-reading .note-ink.ink-term {
+  font-weight: 700;
+  text-decoration: underline dotted #7969ca .11em;
+  text-underline-offset: .18em;
+}
+.note-ink.ink-first.ink-thesis::before {
+  font: bold .9em/1 system-ui;
+  display: inline;
+  color: var(--pen);
+  content: '★ ';
+}
+.note-reading:has(.note-ink) .component-card .cc-head :is(.cc-title,h3) {
+  font-weight: 750;
+  font-size: .94em;
+  color: var(--ink-tag, #276781);
+  padding: .07em .52em;
+  background: var(--ink-tint, #e0eff8);
+  border-radius: .27em;
+}
+.note-reading .cc-type-generic_progression { --ink-tag: #8b411d; --ink-tint: #ffe0c8 }
+.note-reading :is(.cc-type-generic_contrast, .cc-type-paired_cards) { --ink-tag: #604396; --ink-tint: #eae1ff }
+.note-reading :is(.cc-type-timeline, .cc-type-role_relation) { --ink-tag: #135951; --ink-tint: #cfede4 }
+.note-reading .cc-type-evidence_check { --ink-tag: #79480b; --ink-tint: #ffebbd }
+.note-reading .cc-type-concept_collection { --ink-tag: #44339b; --ink-tint: #e6e0ff }
+.note-reading:has(.note-ink) .cc-type-generic_contrast :is(.gc-row > div:first-of-type,.cc-pair-left) { background: #e8f4f7; color: #224657 }
+.note-reading:has(.note-ink) .cc-type-generic_contrast :is(.gc-row > div:last-of-type,.cc-pair-right) { background: #fff0dc; color: #684521 }
+.note-reading:has(.note-ink) .cc-type-generic_contrast :is(.cc-text, .cc-pair-object h4, .gc-row b) { color: inherit }
+.note-reading:has(.note-ink) .component-card :is(.role-name,.cc-role h4) { color: #126554 }
+
+.note-reading .cc-type-insight_card { --note-accent:var(--ui-accent-hover,#a84c34); }
+
+.note-reading .cc-type-correction_notes {
+  --ink-tag: #53596c;
+  --ink-tint: #edf0f5;
+}
+.note-reading .correction-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.note-reading .correction-note { margin: 0; padding: .45em 0; }
+.note-reading .correction-note + .correction-note { border-top: 1px solid var(--note-rule, #e6e8ef); }
+.note-reading .correction-kind {
+  display: inline-block;
+  border-radius: .32em;
+  padding: .05em .48em;
+  background: #e4edf9;
+  color: #365478;
+  font-size: .85em;
+  font-weight: 700;
+}
+.note-reading .correction-kind-uncertain { background: #faedce; color: #745416; }
+.note-reading .correction-note dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: .15em .6em;
+  margin: .32em 0 0;
+}
+.note-reading .correction-note dt { color: var(--note-muted, #606775); font-size: .88em; font-weight: 650; }
+.note-reading .correction-note dd { margin: 0; white-space: pre-wrap; }

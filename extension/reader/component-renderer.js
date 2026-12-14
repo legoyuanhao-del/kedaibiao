@@ -1,4 +1,5 @@
 // 独立手机组件展厅；只读取传入字段，不发请求，不调用生成链。
+import { CORRECTION_NOTES_TYPE, renderCorrectionNotes } from '../../web/src/utils/correctionNotes.js'
 import { MATRIX_READING_TITLE, componentReadingTitle } from '../../web/src/utils/componentReadingTitle.js'
 import { renderMarkdownLite } from './legacy-renderer.js'
 
@@ -10,6 +11,7 @@ const LABELS = {
   stock_holdings_summary: '股票与投资建议',
 }
 const REQUIRED = {
+  [CORRECTION_NOTES_TYPE]: ['kind', 'original', 'explanation'],
   insight_card: ['statement'], causal_chain: ['label', 'input_or_cause', 'mechanism', 'result'],
   timeline: ['time_or_stage', 'title', 'description'], process_steps: ['step_no', 'title', 'action'],
   attribute_matrix: ['object_name', 'attributes'], role_relation: ['role_name', 'function'],
@@ -82,9 +84,9 @@ function conceptHtml(component) {
   const buttons = component.items.map((item, index) => `<button type="button" class="cc-concept-button" data-cc-action="concept" data-concept-index="${index}" aria-expanded="false" aria-controls="${id}-${index}">${esc(item.canonical_name)}${Array.isArray(item.aliases) && item.aliases.length ? `<small>${item.aliases.map(esc).join(' / ')}</small>` : ''}</button>`).join('')
   const panels = component.items.map((item, index) => {
     const state = item.definition_status === 'loading' ? 'loading' : valueText(item.definition_snapshot).trim() ? 'loaded' : 'missing'
-    const definition = state === 'loading' ? '<p class="cc-concept-status" role="status">正在加载资料</p>' : state === 'loaded' ? textBlock(item.definition_snapshot) : '<p class="cc-concept-status">暂未沉淀资料</p>'
+    const definition = state === 'loading' ? '<p class="cc-concept-status" role="status">正在加载资料</p>' : state === 'loaded' ? textBlock(item.definition_snapshot) : ''
     const href = safeHref(item.definition_source)
-    const source = state === 'loaded' ? href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">资料来源</a>` : field('资料来源', present(item.definition_source) ? item.definition_source : '全局概念库') : state === 'missing' ? '<p class="cc-concept-source">来源将在资料入库后显示</p>' : ''
+    const source = state === 'loaded' ? href ? `<a href="${href}" target="_blank" rel="noopener noreferrer">资料来源</a>` : field('资料来源', present(item.definition_source) ? item.definition_source : '全局概念库') : ''
     return `<section id="${id}-${index}" class="cc-concept-panel" data-concept-panel="${index}" data-definition-state="${state}" hidden><h4>${esc(item.canonical_name)}</h4>${Array.isArray(item.aliases) && item.aliases.length ? field('别名', item.aliases.join(' / ')) : ''}${field('文中语境', item.context)}${field('为什么重要', item.importance_reason)}${definition}${source}</section>`
   }).join('')
   return `<div class="cc-concept-buttons" aria-label="关键概念">${buttons}</div>${panels}`
@@ -99,15 +101,16 @@ function bodyHtml(component, options) {
   switch (component.type) {
     case 'insight_card': return `<div class="cc-insights">${items.map((item, i) => `<article class="cc-insight"><blockquote>${esc(item.statement)}</blockquote>${present(item.explanation) ? textBlock(item.explanation, 'cc-explanation') : ''}${field('适用条件', item.conditions)}${nested(component, item, i, options)}</article>`).join('')}</div>`
     case 'causal_chain': return `<ol class="cc-causal">${items.map((item, i) => `<li><div class="cc-causal-heading"><span class="cc-order">${i + 1}</span><h4>${esc(item.label)}</h4></div><div class="cc-causal-fields">${field('起因', item.input_or_cause)}<span class="cc-direction" aria-label="因果方向向下">↓</span>${field('机制', item.mechanism)}<span class="cc-direction" aria-label="因果方向向下">↓</span>${field('结果', item.result)}${field('成立条件', item.conditions)}</div>${nested(component, item, i, options)}</li>`).join('')}</ol>`
-    case 'timeline': return `<ol class="cc-timeline">${items.map((item, i) => `<li><div class="cc-time-rail" aria-hidden="true"></div><div class="cc-time-content"><div class="cc-time-stage">${esc(item.time_or_stage)}</div><h4>${esc(item.title)}</h4>${textBlock(item.description)}${field('背景', item.background)}${field('转折', item.turning_point)}${field('影响', item.impact)}</div>${nested(component, item, i, options)}</li>`).join('')}</ol>`
+    case 'timeline': return `<ol class="cc-timeline">${items.map((item, i) => `<li><div class="cc-time-rail" aria-hidden="true"></div><div class="cc-time-content"><div class="cc-time-stage">${esc(item.time_or_stage)}</div>${item.title === item.time_or_stage ? '' : `<h4>${esc(item.title)}</h4>`}${textBlock(item.description)}${field('背景', item.background)}${field('转折', item.turning_point)}${field('影响', item.impact)}</div>${nested(component, item, i, options)}</li>`).join('')}</ol>`
     case 'process_steps': return `<ol class="cc-steps">${items.map((item, i) => `<li><span class="cc-step-number">${esc(item.step_no)}</span><div class="cc-step-body"><h4>${esc(item.title)}</h4>${textBlock(item.action)}${field('目标', item.goal)}${field('产出', item.result)}${field('注意', item.cautions, 'cc-caution')}</div>${nested(component, item, i, options)}</li>`).join('')}</ol>`
     case 'attribute_matrix': return matrixHtml(component, options)
-    case 'role_relation': return `<div class="cc-roles">${items.map((item, i) => `<article class="cc-role"><header><h4>${esc(item.role_name)}</h4>${present(item.identity) ? `<span class="cc-role-identity">${esc(item.identity)}</span>` : ''}</header>${field('职责', item.function)}${field('输入', item.inputs)}${field('输出', item.outputs)}${roleRelations(item.relations)}${nested(component, item, i, options)}</article>`).join('')}</div>`
+    case 'role_relation': return `<div class="cc-roles">${items.map((item, i) => `<article class="cc-role"><header><h4>${esc(item.role_name)}</h4>${present(item.identity) ? `<span class="cc-role-identity">${esc(item.identity)}</span>` : ''}</header>${field(component.coverage ? '职责' : '作用与立场', item.function)}${field('输入', item.inputs)}${field('输出', item.outputs)}${roleRelations(item.relations)}${nested(component, item, i, options)}</article>`).join('')}</div>`
     case 'evidence_check': return `<div class="cc-evidence-list">${items.map((item, i) => { const [label, kind] = STATUS[valueText(item.status).trim()] || [valueText(item.status) || '未知', 'unknown']; return `<article class="cc-evidence cc-evidence-${kind}"><span class="cc-evidence-state">${esc(label)}</span><h4>${esc(item.claim)}</h4>${field('依据与说明', item.explanation)}${field('证据', item.evidence)}${field('来源', item.source)}${field('局限', item.limitations)}${nested(component, item, i, options)}</article>` }).join('')}</div>`
     case 'paired_cards': case 'generic_contrast': return pairHtml(component, options)
+    case CORRECTION_NOTES_TYPE: return renderCorrectionNotes(items)
     case 'concept_collection': return conceptHtml(component)
     case 'generic_progression': return `<ol class="cc-progression">${items.map((item, i) => `<li><span class="cc-progression-order">${i + 1}</span><div><h4>${esc(item.title)}</h4>${textBlock(item.content)}</div></li>`).join('')}</ol>`
-    case 'generic_parallel': return `<div class="cc-parallel">${items.map(item => `<article><h4>${esc(item.object_name)}</h4><dl>${item.fields.map(f => `<div><dt>${esc(f.label)}</dt><dd>${textBlock(f.content)}</dd></div>`).join('')}</dl></article>`).join('')}</div>`
+    case 'generic_parallel': return `<div class="cc-parallel">${items.map(item => `<article><h4>${esc(item.object_name)}</h4><dl>${item.fields.map(f => `<div>${f.label === '说明' && item.fields.length === 1 ? '' : `<dt>${esc(f.label)}</dt>`}<dd>${textBlock(f.content)}</dd></div>`).join('')}</dl></article>`).join('')}</div>`
     case 'stock_holdings_summary': return `<div class="cc-assets">${items.map(item => { const state = item.position_status === '持仓/已操作' ? ['持仓/已操作', 'holding'] : item.position_status === '非持仓建议' ? ['非持仓建议', 'recommendation'] : [present(item.position_status) ? valueText(item.position_status) : '状态未说明', 'unknown']; return `<article class="cc-asset"><header><h4>${esc(item.stock_name)}</h4><span class="cc-position cc-position-${state[1]}">${esc(state[0])}</span></header>${field('代码', item.stock_code)}${field('板块', item.sector)}${field('逻辑与估值', item.investment_logic)}${field('本期操作', item.period_change)}${field('预期与风险', item.outlook_risk)}</article>` }).join('')}</div>`
     default: return ''
   }

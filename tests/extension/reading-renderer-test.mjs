@@ -17,7 +17,47 @@ const check=(id,pass,extra={})=>checks.push({id,pass:Boolean(pass),...extra})
 const normalize=x=>String(x).replace(/\s+/g,' ').trim()
 const text=html=>normalize(String(html).replace(/<[^>]*>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#(?:0?39);/g,"'").replace(/&amp;/g,'&'))
 const root=html=>String(html).startsWith('<div class="blih-reading-content">')&&String(html).endsWith('</div></div>')
-check('reader-api-six-functions',['renderAnalysis','renderMarkdown','desktopParagraphOverview','bind','playableMotionCards','createMotionEmbedController'].every(k=>typeof api[k]==='function')&&Object.keys(api).length===6)
+check('reader-api-seven-functions',['readingGuide','renderAnalysis','renderMarkdown','desktopParagraphOverview','bind','playableMotionCards','createMotionEmbedController'].every(k=>typeof api[k]==='function')&&Object.keys(api).length===7)
+const roleIntro = '甲提议重新审议，乙主张暂时搁置。'
+const people = {
+  type: 'role_relation', component_id: 'people', anchor: { excerpt: roleIntro },
+  items: [{ role_name: '甲', function: '提议重新审议' }, { role_name: '乙', function: '主张暂时搁置' }],
+}
+async function renderPeople(overrides, body = roleIntro) {
+  return api.renderAnalysis({ content_markdown: body, content_json: {
+    structure: { mode: 'full_pipeline', status: 'completed', components: [{ ...people, ...overrides }] },
+  } })
+}
+const visiblePeople = await renderPeople({}, roleIntro + '\n\n正文结束')
+check('people-after-analysis', text(visiblePeople).indexOf('正文结束') > 0
+  && text(visiblePeople).indexOf('正文结束') < text(visiblePeople).indexOf('笔记附页')
+  && text(visiblePeople).indexOf('笔记附页') < text(visiblePeople).indexOf('人物与立场'))
+const formerlyInline = await renderPeople({coverage: {
+  schema_version: 'article-coverage-v1', mode: 'replace', start_offset: 0, end_offset: roleIntro.length, excerpt: roleIntro,
+}}, roleIntro + '\n\n正文结束')
+check('old-people-keep-source', text(formerlyInline).includes(roleIntro)
+  && text(formerlyInline).indexOf('正文结束') < text(formerlyInline).indexOf('笔记附页'))
+check('people-append-once-preserve-body', text(visiblePeople).includes(roleIntro)
+  && (visiblePeople.match(/data-component-type="role_relation"/g) || []).length === 1
+  && text(visiblePeople).includes('人物与立场'))
+for (const [id, overrides, body] of [
+  ['wrong-name', { items: [people.items[0], { role_name: '丙', function: '搁置' }] }],
+  ['duplicate-name', { items: [people.items[0], people.items[0]] }],
+  ['no-anchor', { anchor: {} }],
+  ['ambiguous', {}, roleIntro + '\n\n' + roleIntro],
+  ['invalid-replacement', { coverage: { start_offset: 900, end_offset: 999 } }],
+  ['incomplete', { items: [people.items[0], { role_name: '乙' }] }],
+  ['stale', { anchor: { excerpt: roleIntro, article_sha256: 'f'.repeat(64) } }],
+  ['other-relation', { type: 'generic_progression', items: [{ title: '甲', content: '第一项' }, { title: '乙', content: '第二项' }] }],
+]) {
+  const html = await renderPeople(overrides, body)
+  check('people-guard-' + id, !html.includes('data-component-type=') && text(html).includes(roleIntro))
+}
+const guide=api.readingGuide({content_markdown:'## 归因有前提\n正反案例放在一起',content_json:{
+ '主题':'比较','视频结构':'前提 → 修正','逻辑来源':'对照','核心论点':'条件改变判断',
+ reading_guide:{titles:['归因有前提'],sources:[['最初讲到的事例','二十分钟后修正']],claims:[0],structure:['最初讲到的事例','二十分钟后修正']}
+}},{segments_json:[{start:0,text:'最初讲到的事例'},{start:1200,text:'二十分钟后修正'}]})
+check('reader-links-separated-evidence',guide.sections[0].times.join(',')==='0,1200' && guide.claims[0].target===0)
 check('bundle-no-network-or-samples',!(/\b(?:fetch|XMLHttpRequest|WebSocket|localStorage|indexedDB)\s*\(/.test(source))&&!source.includes('source_db')&&!source.includes('samples.json'))
 const read=name=>JSON.parse(readFileSync(path.join(repo,'docs/design/mobile-component-lab',name),'utf8'))
 const catalog=read('samples.json'), inventory=read('inventory.json')

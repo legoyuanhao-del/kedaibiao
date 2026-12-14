@@ -27,12 +27,13 @@ from pathlib import Path
 from typing import Any
 
 from app.services import analysis_protocol, prompt_modules, taxonomy
+from . import subject_writing
 
 logger = logging.getLogger(__name__)
 
 COMPOSER_VERSION = "composer-v3"
 PROTOCOL_VERSION = "analysis-protocol-v1"
-WRITING_PROTOCOL_VERSION = "writing-markdown-v4"
+WRITING_PROTOCOL_VERSION = "writing-markdown-v5"
 STRUCTURING_PROTOCOL_VERSION = "article-components-v12-staged"
 STRUCTURING_PROMPT_SPEC = Path(__file__).resolve().parents[3] / "docs" / "spec-structuring-pass-prompt.md"
 
@@ -411,7 +412,21 @@ def _format_published_at(raw: Any) -> str:
     return text
 
 
-def _render_video_input(conn: sqlite3.Connection, video_id: int) -> str:
+def _load_writing_transcript(conn: sqlite3.Connection, video_id: int) -> str:
+    transcript = conn.execute(
+        "SELECT content_text FROM transcripts WHERE video_id = ? ORDER BY id DESC LIMIT 1",
+        (video_id,),
+    ).fetchone()
+    return (transcript["content_text"] or "").strip() if transcript else ""
+
+
+def _render_video_input(
+    conn: sqlite3.Connection,
+    video_id: int,
+    *,
+    summary_override: str | None = None,
+    transcript_override: str | None = None,
+) -> str:
     """视频输入段：四个明确分隔的来源块（标题/简介/正式标准化总结/字幕）。
 
     来源分层与冲突处理规则见统一质量规则 v5 第 11/13 条：「视频讲了什么、什么时候
@@ -428,23 +443,22 @@ def _render_video_input(conn: sqlite3.Connection, video_id: int) -> str:
     ).fetchone()
     if not video:
         raise ValueError(f"videos 不存在 id={video_id}")
-    summary = conn.execute(
-        "SELECT content_markdown FROM summaries "
-        "WHERE video_id = ? AND summary_type = 'formal' ORDER BY id DESC LIMIT 1",
-        (int(video_id),),
-    ).fetchone()
-    summary_text = (summary["content_markdown"] or "").strip() if summary else ""
-    transcript = conn.execute(
-        "SELECT content_text FROM transcripts WHERE video_id = ? ORDER BY id DESC LIMIT 1",
-        (int(video_id),),
-    ).fetchone()
-    transcript_text = (transcript["content_text"] or "").strip() if transcript else ""
+    if summary_override is not None:
+        summary_text = summary_override.strip()
+    else:
+        summary = conn.execute(
+            "SELECT content_markdown FROM summaries "
+            "WHERE video_id = ? AND summary_type = 'formal' ORDER BY id DESC LIMIT 1",
+            (int(video_id),),
+        ).fetchone()
+        summary_text = (summary["content_markdown"] or "").strip() if summary else ""
+    transcript_text = transcript_override if transcript_override is not None else _load_writing_transcript(conn, int(video_id))
     return (
         "视频输入（四个来源，使用规则见「统一质量规则」来源分层条目）：\n\n"
         "【视频标题】\n"
         f"{video['title']}（UP主：{video['creator_name'] or '未知'}）\n"
         f"发布时间：{_format_published_at(video['published_at'])}\n"
-        "（视频中出现“今年、当年、最近、六年前”等相对时间时，只能按本条发布时间换算，"
+        "（只换算视频中实际出现的相对时间，以本条发布时间为准，"
         "不得按你自己的当前时间猜测）\n\n"
         "【视频简介】\n"
         f"{video['description'] or '（无）'}"
@@ -577,8 +591,7 @@ def compose_typed_writing(
 ) -> dict[str, Any]:
     """组合类型化分析的写作 pass。
 
-    它刻意不读取组件协议，也不要求 JSON：写作模型只负责交付自然 Markdown。返回的
-    composition 快照与旧组合器一样可追溯，后续结构化 pass 会另建自己的 composition。
+    写作模型交付 Markdown 正文及独立附注。组件识别仍使用单独的 composition。
     """
     rec, atype = _load_current_knowledge_classification(conn, classification_id)
     type_id = str(rec["analysis_type_id"])
@@ -589,7 +602,8 @@ def compose_typed_writing(
     if not skeleton_mod:
         raise ValueError(f"缺少 published 的类型骨架模块（type_skeleton/{type_id}）")
     skeleton = json.loads(skeleton_mod["content"])
-    lens = prompt_modules.merge_domain_lens(conn, int(rec["node_id"]))
+    video_id = int(rec["video_id"])
+    check, lens = subject_writing.writing_discipline(conn, int(rec["node_id"]))
 
     module_entries: list[dict[str, Any]] = [
         {"module_id": int(quality["id"]), "layer": "quality_rule",
@@ -601,12 +615,13 @@ def compose_typed_writing(
         module_entries.append({"module_id": participant["module_id"], "layer": "domain_lens",
                                "module_key": participant["module_key"], "version": participant["version"]})
 
-    final_prompt = "\n\n---\n\n".join([
-        WRITING_QUALITY_CORE,
-        _render_skeleton_as_writing_guide(skeleton, lens),
-        WRITING_INSTRUCTION,
-        _render_video_input(conn, int(rec["video_id"])),
-    ])
+    transcript = _load_writing_transcript(conn, video_id)
+    base_prompt = subject_writing.render_writing_prompt(
+        conn, video_id, skeleton, check, lens, board=None, transcript=transcript,
+    )
+    final_prompt = subject_writing.topic_prompt(
+        base_prompt, subject_writing.contrast_examples(transcript.splitlines()),
+    )
     final_hash = compute_final_hash(module_entries, final_prompt, WRITING_PROTOCOL_VERSION)
     composition_id: int | None = None
     if save:
@@ -638,6 +653,7 @@ def compose_typed_writing(
         "final_hash": final_hash,
         "modules": module_entries,
         "analysis_type_id": type_id,
+        "transcript": transcript,
         "analysis_type_name": str(atype["name_zh"] or skeleton.get("name_zh") or type_id),
     }
 

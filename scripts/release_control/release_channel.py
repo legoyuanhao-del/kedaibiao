@@ -103,7 +103,7 @@ def read_regular(path,limit=8*M,owner=None):
     finally:os.close(parent)
 
 V2_SCHEMA='bili-release-channel/v2'
-PROTECTION_SHA='9b0ef8d9377bded075b76e6a6971454a86b376b648ba944da2f92c33640b9a2a'
+PROTECTION_SHA='bb5d580ab5098eaa0a895b7c563815076b51027ade39155ce2c82890e9b61187'
 V2_REMOTE_SHA='84ac5c33a1754f97466650456031c28e223addcb3635ba2e0cc31bc1aa6660cf'
 def protection_v2():
     return load_module('release_protection',INSTALLED/'release_protection.py',PROTECTION_SHA)

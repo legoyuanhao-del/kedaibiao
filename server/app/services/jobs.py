@@ -179,10 +179,12 @@ def settle_job_segment(job_id: str, segment: str, *, non_knowledge: bool = False
             return
         from app.services.credit_ledger import release_hold, settle_hold
         if segment == "A":
-            job = db.execute("SELECT video_id, payload_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+            job = db.execute("SELECT kind, video_id, payload_json FROM jobs WHERE id=?", (job_id,)).fetchone()
             video_id = int(job.get("video_id") or json.loads(job.get("payload_json") or "{}").get("params", {}).get("video_id") or 0)
-            _assert_standard_materials_in_db(db, job_id, video_id)
-            # A 已成功，必须同时公开后再收费；B 失败不会撤掉已公开 A。
+            state = _assert_standard_materials_in_db(
+                db, job_id, video_id, for_typed=job["kind"] == "analysis_chain_typed",
+            )
+            # 先公开可用的全文与分类，B 失败也保留。分类待细分时 A 仍不收费。
             db.execute("""UPDATE summaries SET is_official=1, publication_status='published'
                 WHERE source_job_id=? AND publication_status='candidate' AND NOT EXISTS
                 (SELECT 1 FROM summaries old WHERE old.video_id=summaries.video_id AND old.summary_type=summaries.summary_type AND old.is_official=1 AND old.publication_status='published')""", (job_id,))
@@ -196,7 +198,9 @@ def settle_job_segment(job_id: str, segment: str, *, non_knowledge: bool = False
             hold = db.execute("SELECT status FROM ledger_holds WHERE billing_key=?", (item["billing_key"],)).fetchone()
             if not hold or hold.get("status") != "reserved":
                 return
-            if non_knowledge and segment == "B":
+            if segment == "A" and state == "pending":
+                release_hold(db, billing_key=item["billing_key"], reason="分类待细分，未完成 A 段收费条件")
+            elif non_knowledge and segment == "B":
                 release_hold(db, billing_key=item["billing_key"], reason="非知识视频，B 段不适用")
             else:
                 settle_hold(db, billing_key=item["billing_key"], non_knowledge=non_knowledge and segment == "A", note="分段链路完成结算")
@@ -244,7 +248,7 @@ def _assert_typed_package_ready_in_db(db: sqlite3.Connection, job_id: str) -> No
     video_id = job.get("video_id")
     if video_id is None:
         raise RuntimeError("B 包缺少 video_id，拒绝发布不完整候选")
-    _assert_standard_materials_in_db(db, job_id, int(video_id))
+    _assert_standard_materials_in_db(db, job_id, int(video_id), for_typed=True)
     # 类型化入口允许在同一个 job 里先补 A。若 A 的正式分类结果为非知识，
     # 产品链路在这里合法终止：按预占时策略处理 A、释放 B 预占，绝不能因为
     # “没有 B 正文”反过来把已完成的非知识筛选标成失败。仍要求这确实是本
@@ -288,14 +292,20 @@ def _assert_standardize_package_ready_in_db(db: sqlite3.Connection, job_id: str,
     return _assert_standard_materials_in_db(db, job_id, video_id, allow_pending=True)
 
 
-def _assert_standard_materials_in_db(db, job_id: str, video_id: int, *, allow_pending: bool = False) -> str:
+def _assert_standard_materials_in_db(
+    db, job_id: str, video_id: int, *, allow_pending: bool = False, for_typed: bool = False,
+) -> str:
     summary = db.execute("""SELECT id FROM summaries WHERE video_id=? AND summary_type='formal'
         AND TRIM(content_markdown)<>'' AND ((source_job_id=? AND publication_status='candidate')
         OR (is_official=1 AND COALESCE(publication_status,'published')='published')) LIMIT 1""", (video_id, job_id)).fetchone()
     from app.services import classification_v2
     classification = classification_v2.for_job(db, video_id, job_id)
     state = classification_v2.completion_state(db, classification)
-    if state not in ({'completed', 'pending'} if allow_pending else {'completed'}) or (classification['knowledge_status'] != 'non_knowledge' and not summary):
+    if for_typed and classification and classification["knowledge_status"] == "knowledge":
+        ready = classification_v2.ready_for_typed_analysis(db, classification)
+    else:
+        ready = state == "completed" or (allow_pending and state == "pending")
+    if not ready or (classification["knowledge_status"] != "non_knowledge" and not summary):
         raise RuntimeError("全文梳理缺少有效总结或内容簇分类，拒绝发布和收费")
     return state
 
@@ -350,7 +360,11 @@ def _finalize_successful_job(job_id: str, result: dict[str, Any]) -> dict[int, l
         if not current:
             raise JobLeaseLostError(f"任务 {job_id} 已不归当前 worker 持有")
         pending = _assert_standardize_package_ready_in_db(db, job_id, result) == "pending"
-        if not pending:
+        chain = result.get("chain") if isinstance(result, dict) else None
+        if current["kind"] == "analysis_chain_typed" and isinstance(chain, dict) and chain.get("overall_status") == "completed":
+            _assert_typed_package_ready_in_db(db, job_id)
+            pending = False
+        elif not pending:
             _assert_typed_package_ready_in_db(db, job_id)
         from app.services.paragraph_summary import PARAGRAPH_JOB_KIND
         if current["kind"] == PARAGRAPH_JOB_KIND:
@@ -358,7 +372,6 @@ def _finalize_successful_job(job_id: str, result: dict[str, Any]) -> dict[int, l
             candidates = {}
         else:
             candidates = _publish_job_publications_in_db(db, job_id)
-        chain = result.get("chain") if isinstance(result, dict) else None
         if pending:
             from app.services.credit_ledger import release_hold
             for hold in db.execute("SELECT billing_key FROM ledger_holds WHERE job_id=? AND status='reserved'", (job_id,)).fetchall():
@@ -739,7 +752,10 @@ def create_job(
                 require_video(db, video_id)
                 summary = db.execute("SELECT 1 FROM summaries WHERE video_id=? AND summary_type='formal' AND is_official=1 AND COALESCE(publication_status,'published')='published' AND TRIM(content_markdown)<>''", (video_id,)).fetchone()
                 from app.services import classification_v2
-                classification = classification_v2.completion_state(db, classification_v2.get_current(db, video_id)) == 'completed'
+                current_classification = classification_v2.get_current(db, video_id)
+                classification = classification_v2.completion_state(db, current_classification) == "completed" or (
+                    kind == "analysis_chain_typed" and classification_v2.ready_for_typed_analysis(db, current_classification)
+                )
                 analysis = db.execute("SELECT content_json FROM analyses WHERE video_id=? AND is_official=1 AND COALESCE(publication_status,'published')='published' AND COALESCE(version_status,'current')='current' AND TRIM(content_markdown)<>'' ORDER BY id DESC LIMIT 1", (video_id,)).fetchone()
                 b_complete = False
                 if analysis:

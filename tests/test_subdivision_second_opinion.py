@@ -140,10 +140,10 @@ def exercise():
         }
         assert set(candidate_ids) == {v2a, v2b, v3a, stale}
         for v in (v2a, v3a):
-            assert cv.get_current(db, v)["node_id"] == root
-            with pytest.raises(HTTPException) as error:
-                analysis._assert_analysis_generation_gate(db, v, require_knowledge=True)
-            assert error.value.status_code == 409
+            current = cv.get_current(db, v)
+            assert current["node_id"] == root
+            assert cv.completion_state(db, current) == "pending"
+            analysis._assert_analysis_generation_gate(db, v, require_formal=True, require_knowledge=True)
         for invalid in (proposal(2, root, "不该新增", 70), proposal(3, outside, "越界"),
                         {"decision": "assign_existing", "node_id": outside, "reason": "越界"}):
             with pytest.raises(ValueError):

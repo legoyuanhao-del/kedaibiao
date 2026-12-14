@@ -41,12 +41,25 @@ def run():
         for sort,order in expected.items():
             full=read(sort=sort);assert [v['id'] for v in full['items']]==order,(sort,full)
             assert full['total']==5
+            cards=read(cards=1,sort=sort)
+            assert [v['id'] for v in cards['items']]==order
+            assert all('summary' not in v and 'description' not in v and 'classification' in v for v in cards['items'])
+            for k in ('nodes','creators','total','has_more'):
+                assert cards[k]==full[k]
+            assert read(cards=1,sort=sort,limit=1,offset=1,q='样例')['items'][0]['id']==order[1]
+            assert read(cards=1,node_id=9999999)['total']==0
             paged=[]
             for offset in (0,2,4):
                 part=read(sort=sort,limit=2,offset=offset)
                 paged.extend(v['id'] for v in part['items'])
                 assert part['total']==5 and part['has_more']==(offset<4)
             assert paged==order
+        first = read(cards=1, with_facets=0, with_page=1, limit=2, offset=2)
+        last = read(cards=1, with_facets=0, with_page=1, limit=2, offset=4)
+        assert [v['id'] for v in first['items']] == [2, 1] and first['has_more']
+        assert [v['id'] for v in last['items']] == [5] and not last['has_more']
+        preview = read(cards=1, facets_only=1, with_facets=0, limit=1, q='样例')
+        assert preview == {**read(cards=1, q='样例'), 'items': [], 'has_more': False}
         assert [v['id'] for v in read()['items']]==expected['published']
         assert [v['id'] for v in read(sort='unexpected DESC; DROP TABLE videos')['items']]==expected['published']
         assert read(sort='imported_asc',q='排序样例3')['items'][0]['id']==3

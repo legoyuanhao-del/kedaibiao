@@ -30,7 +30,7 @@ const isCompact = computed(() => {
       <h4>{{ item.object_name }}</h4>
       <dl>
         <div v-for="(field, fi) in item.fields" :key="fi" class="gpa-field" :class="{ empty: !String(field.content || '').trim() }">
-          <dt>{{ field.label }}</dt>
+          <dt v-if="field.label !== '说明' || item.fields.length > 1">{{ field.label }}</dt>
           <dd>{{ fieldText(field) }}</dd>
         </div>
       </dl>

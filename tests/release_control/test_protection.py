@@ -145,6 +145,63 @@ class ProtectionTests(ProtectionFixture,unittest.TestCase):
         e={str(i):{'createdAt':i,'settled':True,'protected':False} for i in range(3)}
         self.assertEqual(h.rotation_plan(e,2),['0']);e['0']['protected']=True
         with self.assertRaises(RuntimeError):h.rotation_plan(e,2)
+    def test_full_registry_accepts_third_checkpoint_size(self):
+        registry = h.FULL_ROOT / 'registry.json'
+        previous = {'entries': {'first': {}, 'second': {}}, 'retired': []}
+        updated = {'entries': {**previous['entries'], 'third': {'files': ''}}, 'retired': []}
+        updated['entries']['third']['files'] = 'x' * (5_745_075 - len(h.canonical(updated)))
+
+        with self.subTest(operation='atomic write'):
+            h.atomic(registry, previous)
+            previous_inode = registry.stat().st_ino
+            h.atomic(registry, updated)
+            self.assertGreater(registry.stat().st_size, 4 * h.M)
+            self.assertNotEqual(registry.stat().st_ino, previous_inode)
+            self.assertFalse(registry.with_suffix('.json.next').exists())
+
+        with self.subTest(operation='read'):
+            # Exercise the reader on old code even when the writer rejects the update.
+            if registry.stat().st_size <= 4 * h.M:
+                registry.write_bytes(h.canonical(updated))
+            self.assertEqual(h.read(registry, os.getuid()), updated)
+
+    def test_other_json_files_keep_the_default_size_limit(self):
+        oversized = {'payload': 'x' * (4 * h.M)}
+        raw = h.canonical(oversized)
+        paths = (
+            h.SQL_ROOT / 'registry.json',
+            self.tmp / 'registry.json',
+            h.action_root(self.q, 'activate', 'full') / 'registry.json',
+            h.FULL_ROOT / 'retirement.json',
+        )
+        for path in paths:
+            with self.subTest(path=path.relative_to(self.tmp)):
+                h.atomic(path, {})
+                with self.assertRaisesRegex(RuntimeError, '^PROTECTION_JSON_SIZE$'):
+                    h.atomic(path, oversized)
+                self.assertEqual(h.read(path), {})
+                self.assertFalse(path.with_suffix('.json.next').exists())
+                path.write_bytes(raw)
+                with self.assertRaisesRegex(RuntimeError, '^PROTECTION_JSON_SIZE$'):
+                    h.read(path)
+
+    def test_full_registry_still_rejects_excessive_size(self):
+        registry = h.FULL_ROOT / 'registry.json'
+        initial = {'entries': {}, 'retired': []}
+        h.atomic(registry, initial)
+        oversized = {'entries': {'checkpoint': {'files': ''}}, 'retired': []}
+        size = 8 * h.M + 1
+        oversized['entries']['checkpoint']['files'] = 'x' * (size - len(h.canonical(oversized)))
+        with self.assertRaisesRegex(RuntimeError, '^PROTECTION_JSON_SIZE$'):
+            h.atomic(registry, oversized)
+        self.assertEqual(h.read(registry), initial)
+        self.assertFalse(registry.with_suffix('.json.next').exists())
+
+        with registry.open('r+b') as handle:
+            handle.truncate(size)
+        with self.assertRaisesRegex(RuntimeError, '^PROTECTION_JSON_SIZE$'):
+            h.read(registry)
+
     def test_A28_shared_lock_exclusion(self):
         (h.ROOT/'protection.lock').touch()
         with h.repository_lock(None):

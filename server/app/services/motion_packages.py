@@ -46,6 +46,54 @@ def strict_json(raw):
         return out
     return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: (_ for _ in ()).throw(ValueError('nonfinite manifest number')))
 
+def validate_local_source_paths(steps, source, binding):
+    """Resolve each component reference against the frozen article without evaluating expressions."""
+    components = source['analysis']['content_json']['structure']['components']
+    selected = {c['componentId'] for c in binding['components']}
+    pattern = re.compile(r'(?:(?:analysis\.content_json\.)?structure\.)?components\[([0-9]+)\](.*)')
+    token = re.compile(r'\.([^\[\].]+)|\[([0-9]+)\]')
+    for step_no, step in enumerate(steps, 1):
+        for path in step['fieldPaths']:
+            match = pattern.fullmatch(path)
+            try:
+                if not match:
+                    raise ValueError()
+                value = components[int(match[1])]
+                if value['component_id'] not in selected:
+                    raise ValueError()
+                rest = match[2]
+                while rest:
+                    part = token.match(rest)
+                    if not part:
+                        raise ValueError()
+                    value = value[part[1]] if part[1] is not None else value[int(part[2])]
+                    rest = rest[part.end():]
+            except (KeyError, TypeError, ValueError, IndexError):
+                raise ValueError(f'第 {step_no} 步的字段路径未命中冻结组件: {path}') from None
+
+
+def validate_local_audit(manifest, files, expected_digest):
+    """The trusted workstation runs the player. Independently bind its report to this ZIP."""
+    if expected_digest:
+        raw = json.dumps(manifest['qa'], ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+        if sha(raw) != expected_digest:
+            raise ValueError('machine audit changed since task creation')
+    audit = manifest['qa'].get('machineAudit')
+    if not isinstance(audit, dict) or audit.get('schema') != 'motion-player-audit/v1':
+        raise ValueError('local delivery requires machine player audit')
+    count = len(manifest['presentation']['steps'])
+    modes = audit.get('completedSteps')
+    if (not isinstance(modes, dict) or set(modes) != {'desktop-light', 'desktop-dark', 'plugin-dark'}
+            or any(type(n) is not int or n != count for n in modes.values())):
+        raise ValueError('incomplete machine playback coverage')
+    declaration = manifest.get('contentForm')
+    scene = next((f for f in files if f['path'] == 'assets/maker/scene.js'), None)
+    if (not isinstance(declaration, dict) or declaration.get('framework') != 'motion-picture-form/v2'
+            or not scene or audit.get('sceneSha256') != scene['sha256']
+            or not re.fullmatch('[0-9a-f]{64}', str(audit.get('reportSha256', '')))):
+        raise ValueError('machine audit scene or framework mismatch')
+
+
 def validate_archive(archive: Path, task: dict) -> tuple[dict,Path]:
     reservation=active_upload(); policy=reservation.policy
     try:
@@ -93,6 +141,10 @@ def validate_archive(archive: Path, task: dict) -> tuple[dict,Path]:
                 if (not isinstance(qa,dict) or qa.get('schema')!='motion-qa/v1' or qa.get('passed') is not True
                         or qa.get('articleSha256')!=binding['articleSha256'] or qa.get('filesSha256')!=sha(canonical)):
                     raise ValueError('completed QA record does not match article/files')
+            if str(task.get('create_key', '')).startswith('local:'):
+                source = strict_json(task['input_json'])
+                validate_local_audit(manifest, files, source.get('machineAuditSha256'))
+                validate_local_source_paths(manifest['presentation']['steps'], source, binding)
             stage=reservation.stage()
             for f in files:
                 name=f['path']; suffix=Path(name).suffix.lower()

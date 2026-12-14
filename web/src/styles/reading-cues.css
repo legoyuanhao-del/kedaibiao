@@ -1,0 +1,4 @@
+/* 静态下划线始终保留，动效只绘制新激活的一次。 */
+.reading-cue-tab { position: relative; border-bottom-color: transparent !important; }
+.reading-cue-underline { position: absolute; inset: auto 0 -1px; height: 2px; background: currentColor; transform-origin: left center; pointer-events: none; }
+.reading-cue-underline[hidden] { display: none; }

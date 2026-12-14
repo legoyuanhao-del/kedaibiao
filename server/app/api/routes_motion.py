@@ -14,9 +14,9 @@ from uuid import UUID,uuid4
 from fastapi import APIRouter,HTTPException,Request,Header,Response
 from fastapi.responses import FileResponse,HTMLResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel,Field,model_validator
+from pydantic import BaseModel,ConfigDict,Field,model_validator
 from app.api.shared import _require_admin, _require_auth, _current_user, _resolve_video_id, _visible_video_condition
-from app.core.video_key import motion_identity, parse_video_key
+from app.core.video_key import make_video_key, motion_identity, parse_video_key
 from app.services import motion_tasks as tasks,motion_packages as packages,motion_agent_auth as agent_auth,admin_auth
 from app.core.database import get_db
 from app.services.mature_auth import require_private_proxy_owner
@@ -97,6 +97,20 @@ class TaskCreate(BaseModel):
             if parse_video_key(self.videoKey)[1] is None or self.page is not None:raise ValueError('videoKey requires exact part')
         if self.videoId is not None and self.page is not None:raise ValueError('page requires bvid')
         return self
+class LocalTaskRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    videoKey: str = Field(max_length=240)
+    bindingSha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    machineAuditSha256: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    requestId: UUID
+
+    @model_validator(mode='after')
+    def exact_video(self):
+        bv, page = parse_video_key(self.videoKey)
+        if page is None or make_video_key(bv, page) != self.videoKey:
+            raise ValueError('use the exact BV_pN')
+        return self
+
 class Claim(BaseModel):
     claimKey:str=Field(min_length=8,max_length=120)
     mode:Literal['manual','simulation']='manual'
@@ -166,6 +180,19 @@ def create_task(data:TaskCreate,request:Request):
     payload=data.model_dump(mode='json')
     if payload.get('videoKey') is None: payload.pop('videoKey')  # 保留旧createKey请求摘要
     return tasks.create_task(payload,user['id'])
+@router.post('/motion-agent/v1/local-tasks')
+def open_local_task(data: LocalTaskRequest, request: Request):
+    agent_id = identity(request)
+    if agent_id != os.environ.get('BLIH_MOTION_LOCAL_AGENT_ID'):
+        raise HTTPException(403, {'code': 'MOTION_LOCAL_AGENT_NOT_ENABLED'})
+    bvid, page = parse_video_key(data.videoKey)
+    return tasks.create_task({
+        'agentId': agent_id, 'mode': 'manual', 'bvid': bvid, 'page': page,
+        'createKey': f'local:{agent_id}:{data.requestId}',
+        'bindingSha256': data.bindingSha256,
+        **({'machineAuditSha256': data.machineAuditSha256} if data.machineAuditSha256 else {}),
+    }, user_id=None)
+
 @router.post('/admin/motion/tasks/{task_id}/resolve-execution')
 def resolve_execution(task_id:UUID,data:Resolve,request:Request):
     user=_require_admin();require_private_proxy_owner(request,user)

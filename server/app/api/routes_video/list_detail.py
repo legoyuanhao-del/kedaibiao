@@ -164,7 +164,12 @@ def list_videos(
     with_creators: bool = False,
     with_facets: bool = False,
     content_status: str | None = None,
+    cards: bool = False,
+    facets_only: bool = False,
+    with_page: bool = False,
 ) -> Any:
+    facets_only = cards and facets_only
+    with_facets = with_facets or facets_only
     paragraph_expr = paragraph_present_expr('v')
     # 与列表产物标志共用正式版/公开卡片规则，多项条件同时成立。
     content_exprs = {
@@ -316,53 +321,66 @@ def list_videos(
     safe_offset = max(0, int(offset or 0))
     # 多取一条用于判断 has_more，避免 COUNT
     fetch_limit = safe_limit + 1
-    list_sql, list_params = _filtered_sql(include_creator=True)
-    list_sql += order_sql + " LIMIT ? OFFSET ?"
-    list_params.extend([fetch_limit, safe_offset])
     with get_db() as db:
         from app.services.library_motion import playable_video_ids
         db.execute('BEGIN')
-        motion_ids = playable_video_ids(db)
-        db.create_function('library_has_motion', 1, lambda video_id: int(video_id in motion_ids), deterministic=True)
+        motion_ids = playable_video_ids(db) if not cards or "motion" in content_keys else None
+        if motion_ids is not None:
+            db.create_function('library_has_motion', 1, lambda video_id: int(video_id in motion_ids), deterministic=True)
         register_outline_reader(db)
-        rows = db.execute(list_sql, tuple(list_params)).fetchall()
-        # 只给实际返回的当页行批量补新分类（多取的一条用于 has_more 判断，不补）
-        _attach_new_classification(db, rows[:safe_limit])
-        creator_facets: list[Any] = []
-        total = None
-        node_facets: list[Any] = []
-        if with_creators or with_facets:
-            count_sql, count_params = _filtered_sql(True, projection="COUNT(*) AS total")
-            total = db.execute(count_sql, tuple(count_params)).fetchone()["total"]
-            # U5：在同一筛选条件上 GROUP BY creator 聚合；creator_name 由基础 SELECT 的
-            # LEFT JOIN creators 提供。与列表查询共用 _filtered_sql，判据不可能分叉。
-            facet_sql, facet_params = _filtered_sql(
-                include_creator=False,
-                projection="v.creator_id, c.name AS creator_name, CAST(NULLIF(v.published_at, '') AS INTEGER) AS published_at",
+        if cards:
+            from .library_cards import card_page
+            group = with_creators or with_facets
+            node_projection = ",vc.node_id" if node_clause or with_facets else ""
+            base_sql, base_params = _filtered_sql(not group, not group, projection=(
+                "v.id,v.creator_id,v.published_at,v.saved_at,c.name AS creator_name" + node_projection
+            ))
+            rows, total, creator_facets, node_facets = card_page(
+                db, base_sql, base_params, creator_id=creator_id if group else None,
+                descendants=descendant_ids if group and node_clause else None, order_sql=order_sql,
+                limit=fetch_limit, offset=safe_offset, with_creators=with_creators,
+                with_facets=with_facets, facets_only=facets_only, motion_ids=motion_ids,
             )
-            facet_sql = (
-                "SELECT _c.creator_id AS id, _c.creator_name AS name, COUNT(*) AS video_count, MAX(_c.published_at) AS latest_published_at"
-                " FROM (" + facet_sql + ") AS _c WHERE _c.creator_id IS NOT NULL"
-                " GROUP BY _c.creator_id ORDER BY video_count DESC, _c.creator_name"
-            )
-            creator_facets = db.execute(facet_sql, tuple(facet_params)).fetchall()
-        if with_facets:
-            # 各主题候选省略主题自身，保留作者/类型/产物/搜索条件；计数向祖先累计。
-            topic_sql, topic_params = _filtered_sql(
-                True, include_node=False, projection="v.id AS video_id, vc.node_id",
-            )
-            node_facets = db.execute(
-                "WITH RECURSIVE ancestors(descendant_id, node_id) AS ("
-                " SELECT id, id FROM taxonomy_nodes"
-                " UNION SELECT a.descendant_id, n.parent_id FROM ancestors a"
-                " JOIN taxonomy_nodes n ON n.id = a.node_id WHERE n.parent_id IS NOT NULL"
-                "), matches AS (" + topic_sql + ")"
-                " SELECT a.node_id, COUNT(DISTINCT m.video_id) AS count FROM matches m"
-                " JOIN ancestors a ON a.descendant_id = m.node_id"
-                " GROUP BY a.node_id ORDER BY a.node_id", tuple(topic_params),
-            ).fetchall()
+        else:
+            list_sql, list_params = _filtered_sql(include_creator=True)
+            rows = db.execute(list_sql + order_sql + " LIMIT ? OFFSET ?",
+                              (*list_params, fetch_limit, safe_offset)).fetchall()
+            creator_facets: list[Any] = []
+            total = None
+            node_facets: list[Any] = []
+            if with_creators or with_facets:
+                count_sql, count_params = _filtered_sql(True, projection="COUNT(*) AS total")
+                total = db.execute(count_sql, tuple(count_params)).fetchone()["total"]
+                # U5：在同一筛选条件上 GROUP BY creator 聚合；creator_name 由基础 SELECT 的
+                # LEFT JOIN creators 提供。与列表查询共用 _filtered_sql，判据不可能分叉。
+                facet_sql, facet_params = _filtered_sql(
+                    include_creator=False,
+                    projection="v.creator_id, c.name AS creator_name, CAST(NULLIF(v.published_at, '') AS INTEGER) AS published_at",
+                )
+                facet_sql = (
+                    "SELECT _c.creator_id AS id, _c.creator_name AS name, COUNT(*) AS video_count, MAX(_c.published_at) AS latest_published_at"
+                    " FROM (" + facet_sql + ") AS _c WHERE _c.creator_id IS NOT NULL"
+                    " GROUP BY _c.creator_id ORDER BY video_count DESC, _c.creator_name"
+                )
+                creator_facets = db.execute(facet_sql, tuple(facet_params)).fetchall()
+            if with_facets:
+                # 各主题候选省略主题自身，保留作者/类型/产物/搜索条件；计数向祖先累计。
+                topic_sql, topic_params = _filtered_sql(
+                    True, include_node=False, projection="v.id AS video_id, vc.node_id",
+                )
+                node_facets = db.execute(
+                    "WITH RECURSIVE ancestors(descendant_id, node_id) AS ("
+                    " SELECT id, id FROM taxonomy_nodes"
+                    " UNION SELECT a.descendant_id, n.parent_id FROM ancestors a"
+                    " JOIN taxonomy_nodes n ON n.id = a.node_id WHERE n.parent_id IS NOT NULL"
+                    "), matches AS (" + topic_sql + ")"
+                    " SELECT a.node_id, COUNT(DISTINCT m.video_id) AS count FROM matches m"
+                    " JOIN ancestors a ON a.descendant_id = m.node_id"
+                    " GROUP BY a.node_id ORDER BY a.node_id", tuple(topic_params),
+                ).fetchall()
+        if rows:
+            _attach_new_classification(db, rows[:safe_limit])
     for row in rows[:safe_limit]:
-        row.update(video_identity(row))
         row['has_motion'] = bool(row['has_motion'])
     # P7：非知识视频对普通用户只见状态——剥离正文/分析/卡片等内容字段（信息最小化）
     if not _is_admin():
@@ -379,6 +397,8 @@ def list_videos(
         if with_facets:
             payload["nodes"] = node_facets
         return payload
+    if with_page:
+        return {"items": rows[:safe_limit], "has_more": len(rows) > safe_limit}
     return rows[:safe_limit]
 
 @router.get("/videos/sub-categories")

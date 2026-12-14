@@ -75,6 +75,29 @@ def completion_state(conn: sqlite3.Connection, row: dict[str, Any] | None) -> st
     return 'invalid'
 
 
+def ready_for_typed_analysis(
+    conn: sqlite3.Connection, row: dict[str, Any] | None,
+) -> bool:
+    """合法的一级学科即可写专题，分类本身仍可处于待细分。"""
+    if not row or row.get("knowledge_status") != "knowledge" or not row.get("analysis_type_id"):
+        return False
+    if completion_state(conn, row) not in ("pending", "completed"):
+        return False
+    analysis_type = conn.execute(
+        "SELECT scope, limited_domain FROM analysis_types WHERE type_id=? AND status='active'",
+        (row["analysis_type_id"],),
+    ).fetchone()
+    if not analysis_type:
+        return False
+    if analysis_type["scope"] != "domain_limited" or not analysis_type["limited_domain"]:
+        return True
+    root = conn.execute(
+        "SELECT name FROM taxonomy_nodes WHERE id=?",
+        (taxonomy.l1_ancestor_id(conn, int(row["node_id"])),),
+    ).fetchone()
+    return bool(root and root["name"] == analysis_type["limited_domain"])
+
+
 def for_job(conn: sqlite3.Connection, video_id: int, job_id: str | None = None) -> dict[str, Any] | None:
     """链内优先当前任务候选，公开读取仅认 current。"""
     return conn.execute("""SELECT * FROM video_classifications WHERE video_id=?

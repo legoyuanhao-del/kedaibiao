@@ -27,7 +27,8 @@ export function useMobileDetailNavigation({ detail, videoKey, route, contentRef,
   function onKey(event) { if (event.key === 'Escape') close() }
   function onScroll() {
     compact.value = window.scrollY > 80
-    close()
+    // 页内跳转和目录自身滚动均不能收起目录；只收起临时更多菜单。
+    menu.value = false
   }
   function updateHeadings() {
     headings.value = [...(contentRef.value?.querySelectorAll('h1,h2,h3,h4,h5') || [])]
@@ -109,7 +110,6 @@ export function useMobileDetailNavigation({ detail, videoKey, route, contentRef,
     contentRef.value?.closest('.workspace')?.querySelector('[data-detail-tools]')?.scrollIntoView({ block: 'start', behavior: reduced() ? 'instant' : 'smooth' })
   }
   function goHeading(item) {
-    close()
     item.element?.setAttribute('tabindex', '-1')
     item.element?.focus({ preventScroll: true })
     item.element?.scrollIntoView({ block: 'start', behavior: reduced() ? 'instant' : 'smooth' })

@@ -1,7 +1,10 @@
 <script setup>
 import '@/styles/mobile-reading.css'
-import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
+import '@/styles/reading-notes.css'
+import { computed, inject, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { setChapterExpanded, resetChapterFold } from '@/utils/chapterFold.js'
 import { renderAnalysisRichBody } from '@/utils/analysisRender.js'
+import { applyNoteInk } from '@/utils/noteInk.js'
 import { buildComponentPlan } from '@/utils/analysisComponents.js'
 import MarkdownRenderer from './MarkdownRenderer.vue'
 import ComponentCard from './analysis/ComponentCard.vue'
@@ -85,6 +88,7 @@ function decorateBody() {
     })
   }
   setupHeadingFolds(root)
+  applyNoteInk(root, plan.value?.ink)
   const needle = String(props.highlightTerm || '').trim()
   if (!needle) return
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -113,7 +117,7 @@ function headingLevel(node) {
 
 function setupHeadingFolds(root) {
   foldUnits.clear()
-  root.querySelectorAll('.analysis-fold-toggle').forEach((button) => button.remove())
+  root.querySelectorAll('.analysis-fold-toggle').forEach((button) => { resetChapterFold(button); button.remove() })
   root.querySelectorAll('.analysis-fold-hidden').forEach((node) => node.classList.remove('analysis-fold-hidden'))
   // 仅折叠文章的一级章节（Markdown 的 h2，即 1 / 2 / 3…）。
   // 1.1、2.3 这类小节只负责阅读定位，不能各自再形成一层折叠。
@@ -131,6 +135,7 @@ function setupHeadingFolds(root) {
     const targets = []
     for (let pos = start + 1; pos < units.length; pos += 1) {
       const unit = units[pos]
+      if (unit.closest('.note-appendix')) break
       if (/^H[1-5]$/.test(unit.tagName) && headingLevel(unit) <= level) break
       targets.push(unit)
     }
@@ -141,9 +146,14 @@ function setupHeadingFolds(root) {
     button.type = 'button'
     button.className = 'analysis-fold-toggle'
     button.dataset.foldId = id
+    button.dataset.foldTitle = heading.textContent.trim()
     button.setAttribute('aria-expanded', 'true')
-    button.setAttribute('aria-label', '收起本节内容')
-    button.textContent = '−'
+    button.setAttribute('aria-label', `收起本节：${button.dataset.foldTitle}`)
+    const icon = document.createElement('span')
+    icon.className = 'analysis-fold-icon'
+    icon.setAttribute('aria-hidden', 'true')
+    icon.textContent = '−'
+    button.append(icon)
     heading.append(button)
   })
 }
@@ -155,10 +165,7 @@ function onBodyClick(event) {
   const targets = foldUnits.get(id)
   if (!targets) return
   const collapsed = button.getAttribute('aria-expanded') === 'false'
-  button.setAttribute('aria-expanded', collapsed ? 'true' : 'false')
-  button.setAttribute('aria-label', collapsed ? '收起本节内容' : '展开本节内容')
-  button.textContent = collapsed ? '−' : '+'
-  targets.forEach((node) => node.classList.toggle('analysis-fold-hidden', !collapsed))
+  setChapterExpanded(button, targets, collapsed)
 }
 
 async function refreshDecoration() {
@@ -167,30 +174,37 @@ async function refreshDecoration() {
 }
 
 onMounted(refreshDecoration)
+onBeforeUnmount(() => bodyRef.value?.querySelectorAll('.analysis-fold-toggle').forEach(resetChapterFold))
 watch(() => [content.value, plan.value, props.highlightTerm, props.anchorPrefix], refreshDecoration)
 </script>
 
 <template>
   <div v-if="!planReady" class="empty">加载中…</div>
   <div v-else-if="plan" class="struct-analysis">
-    <div ref="bodyRef" class="analysis-body" @click="onBodyClick">
-      <MarkdownRenderer v-if="plan.bodyOnly" :source="plan.markdown || markdown" />
+    <div ref="bodyRef" class="analysis-body" :class="{ 'note-reading': !plan.legacyBody }" @click="onBodyClick">
+      <div v-if="plan.legacyBody" v-html="content" />
+      <MarkdownRenderer v-else-if="plan.bodyOnly" :source="plan.markdown || markdown" />
       <template v-else>
         <template v-for="(seg, idx) in plan.segments" :key="idx">
           <MarkdownRenderer v-if="seg.kind === 'md'" :source="seg.text" />
           <ComponentCard v-else :component="seg.component" />
         </template>
-        <ComponentCard
-          v-for="(c, idx) in plan.tail"
-          :key="`tail-${c.component_id || idx}`"
-          :component="c"
-        />
+      </template>
+      <aside v-if="plan.tail?.length" class="note-appendix" :class="{ 'note-reading': plan.legacyBody }" aria-label="笔记附页">
+        <div class="note-divider">笔记附页</div>
+        <ComponentCard v-for="(c, idx) in plan.tail" :key="`tail-${c.component_id || idx}`" :component="c" />
+      </aside>
+      <template v-if="!plan.bodyOnly">
         <div v-for="(f, idx) in plan.fallbacks" :key="`fb-${idx}`" class="cc-unresolved">
           <p v-if="f.title" class="cc-unresolved-title">{{ f.title }}</p>
           <div v-html="f.html" />
         </div>
       </template>
     </div>
+    <details v-if="mobile && plan.legacyBody" class="mobile-original-material">
+      <summary>展开完整原文对照</summary>
+      <pre>{{ markdown }}</pre>
+    </details>
     <div v-if="meta.length" class="meta">
       <span v-for="(m, idx) in meta" :key="idx">{{ m }}</span>
     </div>
@@ -354,8 +368,10 @@ watch(() => [content.value, plan.value, props.highlightTerm, props.anchorPrefix]
 .analysis-body :deep(h3) { margin:18px 0 9px; padding-left:10px; border-left:2px solid var(--ui-accent-line); font-size: 1.0625rem; line-height:1.45; font-weight:800; color:var(--t1); }
 .analysis-body :deep(h4) { margin:14px 0 8px; padding-left:9px; border-left:2px solid var(--ui-accent-line); font-size: 0.9375rem; line-height:1.5; font-weight:800; color:var(--t1); }
 .analysis-body :deep(h5) { margin:12px 0 7px; font-size: 0.875rem; line-height:1.5; font-weight:800; color:var(--t1); }
-:deep(.analysis-fold-heading) { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-:deep(.analysis-fold-toggle) { flex:none; width:22px; height:22px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--surface); color:var(--t3); font:700 16px/18px inherit; cursor:pointer; }
+:deep(.analysis-fold-heading) { position:relative; padding-inline-end:34px !important; cursor:pointer; }
+:deep(.analysis-fold-heading a) { position:relative; z-index:2; }
+:deep(.analysis-fold-toggle) { position:absolute; inset:0; width:100%; height:100%; display:flex; align-items:center; justify-content:flex-end; padding:2px; border:0; border-radius:4px; background:transparent; color:var(--t3); font:inherit; cursor:pointer; }
+:deep(.analysis-fold-icon) { display:inline-flex; align-items:center; justify-content:center; flex:none; width:22px; height:22px; border:1px solid var(--line); border-radius:50%; background:var(--surface); font-size:16px; line-height:1; }
 :deep(.analysis-fold-toggle:hover) { border-color:var(--pink); color:var(--pink-press); }
 :deep(.analysis-fold-toggle:focus-visible) { outline:2px solid var(--blue); outline-offset:2px; }
 :deep(.analysis-fold-hidden) { display:none !important; }

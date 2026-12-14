@@ -2,11 +2,15 @@
 import '@/styles/mobile-reading.css'
 import { computed, inject } from 'vue'
 import { parseSummaryJson } from '@/utils/overview.js'
+import { fieldLines, legacyClaimTargets } from '@/utils/legacyReading.js'
+import ReadingDirectoryRows from '@/components/reading/ReadingDirectoryRows.vue'
 
 const props = defineProps({
+  sections: { type: Array, default: () => [] },
   contentJson: { type: [String, Object], default: null },
 })
 
+const emit = defineEmits(['locate'])
 const mobile = inject('mobileReadOnly', false)
 const FIELDS = [
   { key: '主题', label: '主题' },
@@ -27,21 +31,24 @@ const visibleFields = computed(() =>
   FIELDS.filter((field) => !field.legacy || Object.hasOwn(data.value, field.key)),
 )
 
-function fieldLines(value) {
-  if (Array.isArray(value)) return value.filter((x) => x)
-  if (typeof value === 'string') return value.split(/\n/).map((s) => s.trim()).filter(Boolean)
-  if (value && typeof value === 'object') {
-    return Object.entries(value).map(([k, v]) => `${k}：${typeof v === 'string' ? v : JSON.stringify(v)}`)
-  }
-  return []
+const claimTargets = computed(() => legacyClaimTargets(data.value, props.sections))
+function claimTarget(field, line) {
+  return field.key === '核心论点' ? claimTargets.value.get(line) : null
 }
 </script>
 
 <template>
+  <details v-if="sections.length" class="legacy-contents" data-reading-directory>
+    <summary>全文目录</summary>
+    <ReadingDirectoryRows :entries="sections" current-id="" @navigate="emit('locate', $event)" />
+  </details>
   <div v-if="!mobile" class="overview-editorial">
     <section v-for="(field, index) in visibleFields" :key="field.key" class="overview-section" >
       <header><span class="overview-number">{{ String(index + 1).padStart(2, '0') }}</span><h3>{{ field.label }}</h3></header>
-      <div v-if="fieldLines(data[field.key]).length" class="overview-copy"><p v-for="(line, idx) in fieldLines(data[field.key])" :key="idx">{{ line }}</p></div>
+      <div v-if="fieldLines(data[field.key]).length" class="overview-copy"><p v-for="(line, idx) in fieldLines(data[field.key])" :key="idx">
+          {{ line }}<button v-if="claimTarget(field, line)" type="button" class="legacy-locate"
+            title="在全文中定位" aria-label="在全文中定位" @click="emit('locate', claimTarget(field, line), line)">↗</button>
+        </p></div>
       <p v-else class="overview-missing">暂无{{ field.label }}</p>
     </section>
   </div>
@@ -54,7 +61,10 @@ function fieldLines(value) {
     >
       <summary>{{ field.label }}</summary>
       <div v-if="fieldLines(data[field.key]).length" class="struct-body">
-        <p v-for="(line, idx) in fieldLines(data[field.key])" :key="idx">{{ line }}</p>
+        <p v-for="(line, idx) in fieldLines(data[field.key])" :key="idx">
+          {{ line }}<button v-if="claimTarget(field, line)" type="button" class="legacy-locate"
+            title="在全文中定位" aria-label="在全文中定位" @click="emit('locate', claimTarget(field, line), line)">↗</button>
+        </p>
       </div>
       <div v-else class="struct-empty">暂无{{ field.label }}</div>
     </details>
@@ -62,6 +72,13 @@ function fieldLines(value) {
 </template>
 
 <style scoped>
+.legacy-contents{margin:0 0 12px;border:1px solid var(--ui-line);border-radius:8px}
+.legacy-contents summary{padding:8px 12px;color:var(--ui-second);cursor:pointer;font-size:.875rem}
+.legacy-contents :deep(.directory-rows){max-height:16rem;overflow:auto;padding:0 12px 8px}
+.legacy-locate{color:var(--ui-second);background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:6px;cursor:pointer;min-width:30px;min-height:28px;margin-inline-start:6px}
+.legacy-locate:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+@media(max-width:767px){.legacy-locate{min-width:34px;min-height:34px}}
+
 .struct-v2 {
   display: flex;
   flex-direction: column;

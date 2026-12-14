@@ -68,7 +68,7 @@ try {
   await expect(options.locator('#beginConnect')).toBeDisabled()
   await capture(options.locator('body'),'options-account')
   await options.getByRole('tab',{name:'关于',exact:true}).click()
-  await expect(options.locator('#versionText')).toHaveText('0.1.56')
+  await expect(options.locator('#versionText')).toHaveText('0.1.57')
   await expect(options.locator('#feedbackForm')).toBeVisible()
   await capture(options.locator('body'),'options-about')
   for (const [hash,pane] of [['settings','appearance'],['account','account'],['about','about'],['contact','about'],['appearance','appearance']]) {

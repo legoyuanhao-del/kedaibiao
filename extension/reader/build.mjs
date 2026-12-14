@@ -29,7 +29,7 @@ const split = selector => {
   }
   result.push(selector.slice(start).trim()); return result
 }
-for (const file of ['reading-base.css', 'legacy-layout.css', 'component-layout.css', 'plugin-layout.css']) {
+for (const file of ['reading-base.css', 'legacy-layout.css', 'component-layout.css', 'plugin-layout.css', '../../web/src/styles/reading-notes.css']) {
   const css = postcss.parse(await readFile(path.join(here, file), 'utf8'))
   const keyframes = new Map()
   css.walkAtRules(/keyframes$/, rule => { const old = rule.params; rule.params = `blih-reader-${old}`; keyframes.set(old, rule.params) })

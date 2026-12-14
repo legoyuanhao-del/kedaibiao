@@ -1042,6 +1042,22 @@ function formatSubtitleValidationError(payload, validation) {
   return `${validation.reason}\n来源：${payload.subtitle_source || "unknown"} / hook:${hookReady ? "on" : "off"}\nURL：${payload.subtitle_url || ""}`;
 }
 
+function onReadingBodyClick(event) {
+  if (event.target.closest(".blih-diag-btn")) { openDiagModal(); return; }
+  const target = event.target.closest("button[data-board-target]")?.dataset.boardTarget;
+  if (target !== undefined && /^\d+$/.test(target)) {
+    const body = panel.querySelector(".blih-body");
+    const section = body.querySelector(`[data-board="${target}"]`);
+    if (section) {
+      section.focus({ preventScroll: true });
+      body.scrollTop += section.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    }
+    return;
+  }
+  const button = event.target.closest("button[data-seek]");
+  if (button) { event.preventDefault(); seekVideo(Number(button.dataset.seek)); }
+}
+
 function seekVideo(seconds) {
   const video = document.querySelector("video");
   if (video) {
@@ -1417,10 +1433,27 @@ async function renderMissingReading(project, kind, renderToken) {
   return true;
 }
 
+function renderLogicNotes(guide) {
+  const seek = (time, label) => time === null ? escapeHtml(label) :
+    `<button class="blih-time" type="button" data-seek="${time}">${escapeHtml(label)}</button>`;
+  const structure = guide.structure.map(item => seek(item.time, item.text)).join(" → ");
+  const claims = guide.claims.map(item => item.target === null ? escapeHtml(item.text) :
+    `<button class="blih-guide-target" type="button" data-board-target="${item.target}">${escapeHtml(item.text)} ↗</button>`).join("<br>");
+  const overview = `<details class="blih-guide"><summary>要点速览</summary>
+    <b>主题</b><p>${escapeHtml(guide.theme)}</p><b>视频结构</b><p>${structure}</p>
+    <b>逻辑来源</b><p>${escapeHtml(guide.logic)}</p><b>核心论点</b><p>${claims}</p></details>`;
+  return overview + guide.sections.map((item, i) =>
+    `<section class="blih-board" data-board="${i}" tabindex="-1"><h2>${escapeHtml(item.title)}</h2>
+    ${readerMarkdown(item.body)}${item.times.length ? "回看 " + item.times.map(t => seek(t, formatSeconds(t))).join(" ") : ""}</section>`
+  ).join("");
+}
+
 function renderStoredModelSummary(result, renderToken) {
   const summary = result.analysis;
   const content = readerMarkdown(summary.content_markdown || "");
-  const rendered = setBodyHtml(`<div class="blih-reader-document"><div class="blih-reader-article">${content || '<p>暂无可显示正文。</p>'}</div><div class="blih-reader-downloads"><button id="blih-save-model-md" type="button">保存MD</button><button id="blih-save-model-html" type="button">保存HTML</button></div></div>`, false, renderToken);
+  const guide = globalThis.BlihReading?.readingGuide?.(summary, knownProject?.transcript, Boolean(knownProject?.merge_map?.length));
+  const display = guide ? renderLogicNotes(guide) : content;
+  const rendered = setBodyHtml(`<div class="blih-reader-document"><div class="blih-reader-article">${display || '<p>暂无可显示正文。</p>'}</div><div class="blih-reader-downloads"><button id="blih-save-model-md" type="button">保存MD</button><button id="blih-save-model-html" type="button">保存HTML</button></div></div>`, false, renderToken);
   if (rendered) {
     const baseName = `${getBvid() || "bili"}_p${getPageNumber()}-全文梳理`;
     panel.querySelector("#blih-save-model-md")?.addEventListener("click", () => downloadTextFile(`${baseName}.md`, summary.content_markdown || "", "text/markdown;charset=utf-8"));
@@ -1691,11 +1724,7 @@ function createPanel() {
     }
   });
   refreshPanelAuthState().catch(() => {});
-  panel.querySelector(".blih-body").addEventListener("click", (event) => {
-    if (event.target.closest(".blih-diag-btn")) { openDiagModal(); return; }
-    const button = event.target.closest("button[data-seek]");
-    if (button) seekVideo(Number(button.dataset.seek));
-  });
+  panel.querySelector(".blih-body").addEventListener("click", onReadingBodyClick);
   return panel;
 }
 
@@ -1720,13 +1749,13 @@ function refreshReadingDirectory() {
   const nav = panel?.querySelector("#blih-reader-directory nav");
   const body = panel?.querySelector(".blih-body");
   if (!nav || !body) return;
-  const headings = [...body.querySelectorAll("h2,h3,h4")].filter(heading => !heading.closest("details"));
+  const headings = [...body.querySelectorAll("h2,h3,h4,.blih-material-chapter > summary")].filter(heading => heading.matches("summary") || !heading.closest("details"));
   nav.replaceChildren();
   for (const [index, heading] of headings.entries()) {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = heading.textContent;
-    button.addEventListener("click", () => { body.scrollTo({ top: Math.max(0, body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8), behavior: "auto" }); panel.querySelector("#blih-reader-directory").open = false; heading.tabIndex = -1; heading.focus({ preventScroll: true }); });
+    button.addEventListener("click", () => { if (heading.matches("summary")) heading.parentElement.open = true; body.scrollTo({ top: Math.max(0, body.scrollTop + heading.getBoundingClientRect().top - body.getBoundingClientRect().top - 8), behavior: "auto" }); panel.querySelector("#blih-reader-directory").open = false; heading.tabIndex = -1; heading.focus({ preventScroll: true }); });
     nav.appendChild(button);
   }
   if (!headings.length) nav.textContent = "当前正文没有章节标题。";
@@ -2819,7 +2848,13 @@ function renderMaterialConclusion(conclusion) {
     if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0) return "";
     return `<button type="button" class="blih-time" data-seek="${Number(value)}" aria-label="播放 ${escapeHtml(label || "")} ${formatSeconds(value)}">${formatSeconds(value)}</button>`;
   };
-  const outline = sections.map(section => `<section class="blih-material-chapter"><h3 class="blih-material-time-row blih-material-heading">${timestamp(section.timestamp, section.title)}<span>${escapeHtml(section.title || "未命名章节")}</span></h3>${(section.part_outline || []).map(part => `<p class="blih-material-time-row">${timestamp(part.timestamp, part.content)}<span>${escapeHtml(part.content || "")}</span></p>`).join("")}</section>`).join("");
+  const outline = sections.map(section => {
+    const parts = Array.isArray(section.part_outline) ? section.part_outline : [];
+    const header = `${timestamp(section.timestamp, section.title)}<span>${escapeHtml(section.title || "未命名章节")}</span>`;
+    if (!parts.length) return `<h3 class="blih-material-time-row">${header}</h3>`;
+    const rows = parts.map(part => `<p class="blih-material-time-row">${timestamp(part.timestamp, part.content)}<span>${escapeHtml(part.content || "")}</span></p>`).join("");
+    return `<details class="blih-material-chapter"><summary class="blih-material-time-row blih-material-heading">${header}</summary>${rows}</details>`;
+  }).join("");
   const timed = !outline ? renderTimedMaterial(original) : "";
   return `<div class="blih-reader-document">${timed ? `<h2>时间分段</h2><p class="blih-reader-meta">来源：${source(overviewSource)} · 按原文时间分行</p>${timed}` : summary ? `<h2>总体摘要</h2><p class="blih-reader-meta">来源：${source(overviewSource)}</p>${readerMarkdown(summary)}` : ""}${outline ? `<h2>时间章节</h2><p class="blih-reader-meta">来源：${source(outlineSource)}</p><div class="blih-material-outline">${outline}</div>` : ""}${original && !summary && !outline && !timed ? `<details class="blih-original-summary"><summary>查看原始摘要全文 · ${source(overviewSource)}</summary>${readerMarkdown(original)}</details>` : ""}${!summary && !outline && !original ? readerMarkdown(formatOfficialConclusion(conclusion)) : ""}</div>`;
 }

@@ -663,6 +663,10 @@ def init_db() -> None:
         _migrate_type_gap_observations(conn)
         _ensure_default_admin(conn)
         _migrate_motion_tasks(conn)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_transcripts_video ON transcripts(video_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_videos_creator ON videos(creator_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_library_current_analysis ON analyses(video_id,prompt_template_id) "
+                     "WHERE is_official=1 AND version_status='current' AND publication_status='published'")
 
 
 def _migrate_motion_tasks(conn: sqlite3.Connection) -> None:

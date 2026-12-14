@@ -1180,3 +1180,12 @@ html[data-kdb-theme="warm-paper"] :is(.blih-panel-height-mask,.blih-login-mask,#
 #blih-panel[data-theme="warm-paper"] line[stroke="#00aeec"] { stroke:#4e7494 }
 html[data-kdb-theme="warm-paper"] :is(.blih-panel-height-dialog,.blih-login-dialog,#blih-hover-card) { background:#fff;border-color:var(--line);color:var(--t2) }
 html[data-kdb-theme="warm-paper"] .blih-login-dialog .blih-login-submit-btn { background:#3e4854!important;border-color:#3e4854!important }
+
+#blih-panel .blih-guide { border-bottom:1px solid #83909b55; padding:6px 0; }
+#blih-panel :is(.blih-guide,.blih-material-chapter)>summary { cursor:pointer;font-weight:600;line-height:1.7; }
+#blih-panel .blih-material-chapter>summary::after { content:'＋';margin-left:auto }
+#blih-panel .blih-material-chapter[open]>summary::after { content:'−' }
+#blih-panel .blih-board { padding:8px 2px;line-height:1.7;overflow-wrap:anywhere }
+#blih-panel .blih-board:focus {outline:1px solid currentColor;outline-offset:1px}
+#blih-panel .blih-board>h2 {font-size:15px;line-height:1.5;margin:4px 0 6px}
+#blih-panel .blih-guide-target {font:inherit;background:transparent;color:inherit;cursor:pointer;border:0;text-align:left;padding:4px 0;text-decoration:underline;text-underline-offset:3px;white-space:normal}

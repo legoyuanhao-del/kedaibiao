@@ -6,11 +6,20 @@ import { useJobStore } from '@/stores/jobs.js'
 import JobStatusBar from '@/components/JobStatusBar.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import UserMenu from '@/components/UserMenu.vue'
+import { readingCue, stopReadingCue } from '@/utils/readingCues.js'
 import { SITE_NAME } from '@/config/brand.js'
 
 const auth = useAuthStore()
 const jobStore = useJobStore()
 const route = useRoute()
+const mainRef = ref(null)
+watch(() => route.path, async (_path, _old, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false; stopReadingCue(mainRef.value) })
+  await nextTick()
+  if (active) readingCue(mainRef.value, 'page')
+}, { flush: 'post' })
+onUnmounted(() => stopReadingCue(mainRef.value))
 const readerRoute = computed(() => !route.meta.requiresAdmin && route.name !== 'FeedbackAdmin')
 const authorHomepage = import.meta.env.VITE_AUTHOR_HOMEPAGE?.trim()
 const jobBarHeight = ref(0)
@@ -78,7 +87,7 @@ onMounted(() => {
     </div>
   </header>
 
-  <main :class="mainClass">
+  <main ref="mainRef" :class="mainClass">
     <section v-if="mobileRouteBlocked" class="mobile-scope-notice" role="status">
       <h1>此功能请在电脑端使用</h1>
       <p>手机可浏览视频、UP 主，阅读资料、全文梳理和专题解读。</p>

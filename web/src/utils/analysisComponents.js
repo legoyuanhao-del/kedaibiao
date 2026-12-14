@@ -1,3 +1,5 @@
+import { CORRECTION_NOTES_TYPE, correctionNotesCard } from './correctionNotes.js'
+import { resolveNoteInk } from './noteInk.js'
 // 结构组件（structure.components）渲染计划构建。
 // 权威字段定义见 docs/task-kimi-component-render.md §3–§6。
 // 原则：coverage 替换优先——组件带合法 coverage（article-coverage-v1）时，隐藏其覆盖的正文范围，
@@ -9,35 +11,26 @@ import { componentReadingTitle } from './componentReadingTitle.js'
 import { renderMarkdownLite } from '@/utils/analysisRender.js'
 import { sha256Hex } from '@/utils/sha256.js'
 
+function getStructure(source) {
+  let parsed = source?.content_json
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed) } catch { return null }
+  }
+  return parsed?.structure ?? null
+}
+
 // 从 analyses 行记录里取出可用的组件数组；不满足条件返回 null（调用方走旧渲染兜底）。
 export function getStructureComponents(source) {
-  const raw = source?.content_json
-  if (!raw) return null
-  let parsed = raw
-  if (typeof raw === 'string') {
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      return null
-    }
-  }
-  const structure = parsed?.structure
-  if (!structure || structure.status !== 'completed') return null
+  const structure = getStructure(source)
+  if (structure?.status !== 'completed') return null
   const components = Array.isArray(structure.components)
-    ? structure.components.filter((c) => c && typeof c === 'object')
+    ? structure.components.filter(c => c && typeof c === 'object' && c.type !== CORRECTION_NOTES_TYPE)
     : []
   return components.length ? components : null
 }
 
-function getStructureInlineQuotes(source) {
-  const raw = source?.content_json
-  if (!raw) return []
-  let parsed = raw
-  if (typeof raw === 'string') {
-    try { parsed = JSON.parse(raw) } catch { return [] }
-  }
-  const structure = parsed?.structure
-  if (!structure || structure.status !== 'completed') return []
+function getStructureInlineQuotes(structure) {
+  if (structure?.status !== 'completed') return []
   return Array.isArray(structure.inline_quotes)
     ? structure.inline_quotes.filter((quote) => quote && typeof quote === 'object')
     : []
@@ -83,7 +76,19 @@ const COVERAGE_REPLACEABLE_TYPES = new Set([
 
 function hideUncoveredRelationInReading(source, component) {
   // 只收紧明确标记为完整两遍新版的数据；历史记录和 backfill 仍承担“识别检查”用途。
-  // insight_card 是轻量强调卡，无 coverage 时仍应按 anchor 插入展示，而不是直接消失。
+  // 角色可能散见多个章节。只有原句仍能精确定位、且没有声明替换时才允许附加人物表。
+  // 错误或冲突的替换范围依旧走原有的隐藏规则，不得据此删减正文。
+  if (component?.type === 'role_relation' && component.coverage == null) {
+    const excerpt = component.anchor?.excerpt
+    const md = source?.content_markdown || ''
+    if (typeof excerpt === 'string' && excerpt.trim() && md.includes(excerpt)
+        && md.indexOf(excerpt) === md.lastIndexOf(excerpt)
+        && Array.isArray(component.items) && component.items.length >= 2
+        && new Set(component.items.map(row => String(row?.role_name ?? '').trim())).size === component.items.length
+        && component.items.every(row => typeof row?.role_name === 'string' && row.role_name.trim()
+          && md.includes(row.role_name.trim())
+          && typeof row?.function === 'string' && row.function.trim())) return false
+  }
   return (
     structureMode(source) === 'full_pipeline'
     && COVERAGE_REPLACEABLE_TYPES.has(component?.type)
@@ -181,21 +186,27 @@ async function resolveCoverage(md, component) {
 //   null              → 无组件可用，调用方走旧 renderAnalysisRichBody 兜底
 //   { bodyOnly: true }→ 组件过期（sha 不符），只渲正文（纯 Markdown，不动正文一字）
 //   { segments, tail, fallbacks } → 正文段与组件卡片交替；带合法 coverage 的组件替换其覆盖正文；
-//                                    tail=concept_collection / stock_holdings_summary 固定末尾；
+//                                    tail=人物、概念、持仓等附页；
 //                                    fallbacks=anchor 对不上的组件降级文本（普通段落，追加末尾）
 export async function buildComponentPlan(source) {
   const md = String(source?.content_markdown || '')
-  if (!md.trim()) return null
+  const structure = getStructure(source)
+  const correctionCard = correctionNotesCard(structure)
+  const correctionTail = correctionCard ? [correctionCard] : []
+  if (!md.trim()) return correctionCard ? { segments: [], tail: correctionTail, fallbacks: [] } : null
   const components = getStructureComponents(source)
-  const inlineQuotes = getStructureInlineQuotes(source)
-  if (!components && !inlineQuotes.length) return null
+  const inlineQuotes = getStructureInlineQuotes(structure)
+  const ink = resolveNoteInk(source, md, components)
+  if (!components && !inlineQuotes.length && !ink.length) {
+    return correctionCard ? { legacyBody: true, tail: correctionTail, fallbacks: [] } : null
+  }
   if (components && !(await verifyArticleHash(md, components))) {
-    return { bodyOnly: true, markdown: decorateInlineQuotes(md, 0, inlineQuotes) }
+    // 锚点已过期时不替换正文。字幕附注没有正文锚点，仍可阅读。
+    return { bodyOnly: true, markdown: decorateInlineQuotes(md, 0, inlineQuotes), tail: correctionTail }
   }
 
-  // 只有金句、没有关系组件的文章，也使用分段渲染，确保行内样式一致。
   if (!components) {
-    return { segments: [{ kind: 'md', text: decorateInlineQuotes(md, 0, inlineQuotes) }], tail: [], fallbacks: [] }
+    return { segments: [{ kind: 'md', text: decorateInlineQuotes(md, 0, inlineQuotes) }], tail: correctionTail, fallbacks: [], ink }
   }
 
   const headings = scanHeadings(md)
@@ -220,7 +231,7 @@ export async function buildComponentPlan(source) {
   // 冲突检查：按 start_offset 排序，凡与已采信范围重叠的 coverage 一律作废，
   // 该组件降级为普通插入模式（走现有 anchor 逻辑），不报错。
   const acceptedRanges = []
-  const byStart = entries.filter((e) => e.coverage).sort((a, b) => a.coverage.start - b.coverage.start || a.index - b.index)
+  const byStart = entries.filter((e) => e.coverage && e.component.type !== 'role_relation').sort((a, b) => a.coverage.start - b.coverage.start || a.index - b.index)
   let maxEnd = -1
   for (const entry of byStart) {
     if (entry.coverage.start < maxEnd) {
@@ -233,6 +244,11 @@ export async function buildComponentPlan(source) {
   }
 
   for (const entry of entries) {
+    // 人物是附页。即使历史人物表有替换范围，也不能把正文中的相关段落一起挪走。
+    if (entry.component.type === 'role_relation' && !entry.hidden) {
+      tail.push(entry.component)
+      continue
+    }
     if (entry.coverage) {
       // 替换模式：正文只保留到 start，组件段落在该位置，cursor 直接跳到 end；不再按 anchor 重复插入。
       mounts.push({ position: entry.coverage.start, end: entry.coverage.end, component: entry.component, index: entry.index })
@@ -273,5 +289,7 @@ export async function buildComponentPlan(source) {
   const rest = decorateInlineQuotes(md.slice(cursor), cursor, inlineQuotes)
   if (rest.trim()) segments.push({ kind: 'md', text: rest })
 
-  return { segments, tail, fallbacks: fallbacks.filter((f) => f.html.trim()) }
+  tail.sort((a, b) => Number(b.type === 'role_relation') - Number(a.type === 'role_relation'))
+  if (correctionCard) tail.push(correctionCard)
+  return { segments, tail, ink, fallbacks: fallbacks.filter((f) => f.html.trim()) }
 }

@@ -55,3 +55,33 @@ export async function canonicalVideoRoute(to, getVideo, getVideoByBvid) {
     return { name: to.name, params: { ...to.params, key: original.bvid }, query: { ...to.query, p: String(page) }, hash: to.hash, replace: true }
   } catch { return null }
 }
+
+// 网页统一回到 B 站。合并稿的时间先还原到原分 P，再取整。
+export function sourceVideoUrl(video, seconds, parts = []) {
+  if (!Number.isFinite(seconds) || seconds < 0) return ''
+  let bvid = video?.bvid
+  let page = video?.page_number
+  if (parts.length) {
+    const part = parts.findLast(p => Number.isFinite(p?.time_offset_sec) && p.time_offset_sec <= seconds)
+    if (!part) return ''
+    bvid = part.source_bvid
+    page = part.page_number
+    seconds = seconds - part.time_offset_sec + (part.src_from_sec ?? 0)
+    if (!Number.isFinite(seconds) || seconds < 0 || (part.src_to_sec != null && seconds >= part.src_to_sec)) return ''
+  } else {
+    const key = parseVideoKey(bvid || video?.video_key)
+    bvid = key?.bvid
+    page ??= key?.page
+    if (!bvid || page == null) {
+      try {
+        const url = new URL(video?.url)
+        const id = url.pathname.match(/^\/video\/(BV[0-9A-Za-z]{10})\/?$/i)?.[1]
+        if (!/^(www\.)?bilibili\.com$/.test(url.hostname) || !id || (bvid && id !== bvid)) return ''
+        bvid = id
+        page ??= url.searchParams.get('p') ?? 1
+      } catch { return '' }
+    }
+  }
+  if (!/^BV[0-9A-Za-z]{10}$/i.test(bvid) || !/^[1-9]\d*$/.test(String(page)) || !Number.isSafeInteger(Number(page))) return ''
+  return `https://www.bilibili.com/video/${bvid}?p=${page}&t=${Math.floor(seconds)}`
+}
