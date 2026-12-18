@@ -1,24 +1,43 @@
 """隔离试读。轻量路径在速览后一次判断收录、学科和类型。"""
+import asyncio
 import json
 import re
 
-from server.app.services.reading_guide import formal_payload
+from server.app.services.reading_board import generate_board_guide
 
-from . import correction_notes, hybrid, local_review, prompts, routing
+from . import correction_notes, decision_notes, hybrid, local_review, prompts, routing
 
 
 def clean(value):
     return re.sub(r"^\s*```(?:json|markdown)?\s*|\s*```\s*$", "", value.strip())
 
 
-async def run_light(conn, video_id, title, sentences, chapters, call, *, manual):
+async def run_light(conn, video_id, title, sentences, chapters, call, *, manual, decide=None):
     """隔离试读入口。使用已备好提示模块的副本，全文与分类都不写回正式库。"""
     nodes, types = routing.catalog(conn)
 
     def compose(markdown, record):
         return routing.writing_prompt(conn, video_id, record, board=markdown)
 
-    return await run(title, sentences, chapters, None, compose, call, light=(nodes, types, manual))
+    # 只在 Mac 显式传入独立判定器时开启。原句列表始终用于生成时间锚点。
+    audit = {}
+    if decide is not None:
+        _, audit = await asyncio.to_thread(decision_notes.note_material, sentences, decide)
+
+    async def local_call(step, prompt, temperature):
+        if step == "board" and audit.get("omitted"):
+            prompt = decision_notes.prepare_prompt(prompt, sentences, audit["omitted"])
+        return await call(step, prompt, temperature)
+
+    result = await run(title, sentences, chapters, None, compose, local_call, light=(nodes, types, manual))
+    if decide is not None:
+        result["note_review"] = audit
+        try:
+            result["board_review"] = await asyncio.to_thread(
+                decision_notes.check_board, "\n".join(sentences), result["formal"]["content_markdown"], decide)
+        except Exception:
+            result["board_review"] = {"unavailable": True}
+    return result
 
 
 async def run(title, sentences, chapters, classify, compose, call, *, light=None):
@@ -28,17 +47,8 @@ async def run(title, sentences, chapters, classify, compose, call, *, light=None
     async def ask(name, prompt, temperature=0):
         return json.loads(clean(await call(name, prompt, temperature)))
 
-    draft = await ask("board", prompts.board_prompt(title, sentences, chapters), 0.15)
     # 分类和专题都使用通过回看点检查的同一份板书。专题写作仍可对照字幕。
-    is_long = bool(chapters) and sum(map(len, sentences)) >= 10000
-    board = draft
-    if is_long:
-        patch = await ask("long", prompts.long_board_prompt(draft, chapters), 0.12)
-        board = prompts.checked_long_board(draft, patch, chapters)
-    elif (request := prompts.bridge_prompt(draft["board"], sentences, chapters)):
-        patch = await ask("bridge", request, 0.12)
-        board = prompts.merge_board(draft, patch, sentences)
-    formal = formal_payload(board, sentences)
+    board, formal = await generate_board_guide(title, sentences, chapters, call)
     markdown = formal["content_markdown"]
     if light is not None:
         nodes, types, manual = light

@@ -364,6 +364,16 @@ CREATE TABLE IF NOT EXISTS login_attempts (
   locked_until TEXT,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
+-- 公开短信接口的滚动限额。只存不可逆标识，绝不保存验证码、号码或请求正文。
+CREATE TABLE IF NOT EXISTS phone_auth_attempts (
+  action TEXT NOT NULL CHECK(action IN ('send','verify')),
+  phone_key TEXT NOT NULL,
+  source_key TEXT NOT NULL,
+  tried_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_phone_attempt_time ON phone_auth_attempts(tried_at);
+CREATE INDEX IF NOT EXISTS idx_phone_attempt_number ON phone_auth_attempts(action,phone_key,tried_at);
+CREATE INDEX IF NOT EXISTS idx_phone_attempt_source ON phone_auth_attempts(action,source_key,tried_at);
 CREATE TABLE IF NOT EXISTS admin_trusted_sources (
   source TEXT PRIMARY KEY,
   owner_user_id INTEGER NOT NULL,
@@ -636,6 +646,7 @@ def init_db() -> None:
         _migrate_created_by(conn)
         _migrate_artifact_origin(conn)
         _migrate_bili_identity(conn)
+        _migrate_phone_identity(conn)
         _migrate_official_versions(conn)
         _migrate_prompt_template_defaults(conn)
         # 二期概念别名保持原样；建表由 SCHEMA 负责，不在一期补写历史行。
@@ -2081,3 +2092,13 @@ def _migrate_account_identity(conn: sqlite3.Connection) -> None:
       expires_at REAL NOT NULL, sent_at REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending'
     );
     """)
+
+
+def _migrate_phone_identity(conn: sqlite3.Connection) -> None:
+    """只保存已验证手机号的掩码和带密钥摘要，历史 users.phone 维持原用途。"""
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(users)")}
+    if "phone_identity_hash" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN phone_identity_hash TEXT")
+    if "phone_masked" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN phone_masked TEXT")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_phone_identity ON users(phone_identity_hash) WHERE phone_identity_hash IS NOT NULL")

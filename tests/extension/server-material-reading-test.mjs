@@ -17,9 +17,34 @@ function make(project=structuredClone(real),status=200){
  return {c,count,out,states,location,run:s=>vm.runInContext(s,c),async transcript(token=1){await vm.runInContext(`activePanelTab="transcript";panelRenderToken=${token};loadAndRenderTranscript(${token})`,c)},async summary(token=2){await vm.runInContext(`activePanelTab="official";panelRenderToken=${token};loadAndRenderOfficialConclusion(false,${token})`,c)}}
 }
 const all=make();await all.transcript();await all.summary();await all.transcript(3);await all.summary(4)
-check(all.count.biliTranscript===0&&all.count.biliSummary===0&&all.count.biliMetadata===0,'模拟676段字幕/3章服务器命中反复切页：插件对应B站资料0请求');check(all.count.server===1,'两项资料共用一次真实形状详情读取');check(all.out.some(x=>x.html.includes('测试字幕第 1 段')),'模拟服务器字幕文字可见');check(all.states.at(-1).text.includes('课代表服务器'),'概要来源明确服务器');proofs.push({case:'real-server-both-repeated-tabs',...all.count})
+check(all.count.biliTranscript===0&&all.count.biliSummary===0&&all.count.biliMetadata===0,'模拟676段字幕/3章服务器命中反复切页：插件对应B站资料0请求');check(all.count.server===1,'两项资料共用一次真实形状详情读取');check(all.out.some(x=>x.html.includes('blih-transcript-search')),'模拟服务器字幕阅读入口可见');check(all.states.at(-1).text.includes('课代表服务器'),'概要来源明确服务器');proofs.push({case:'real-server-both-repeated-tabs',...all.count})
+{
+ const e=make();await e.transcript();
+ const chapter=real.paragraph_summary.outline[0].title;
+ const html=e.out.at(-1).html;
+ check(html.includes('aria-label="搜索字幕原话"')&&html.includes(chapter)&&!html.includes('class="blih-transcript-row"'),'服务器章节折叠，默认不创建字幕行');
+ e.c.field={value:'',addEventListener(name,callback){assert.equal(name,'input');this.input=callback}};
+ e.c.results={innerHTML:'',addEventListener(name,callback,capture){assert.equal(name,'toggle');assert.equal(capture,true);this.toggle=callback}};
+ e.run('panel.querySelector=selector=>selector===".blih-transcript-search"?field:selector===".blih-transcript-results"?results:null');
+ await e.transcript(6);
+ e.c.field.value='测试字幕第 30 段';e.c.field.input();
+ check(e.c.results.innerHTML.includes('1 条匹配')&&e.c.results.innerHTML.includes(' open>')&&!e.c.results.innerHTML.includes('测试字幕第 1 段'),'输入框只展开命中字幕，隐藏不匹配原话');
+ e.c.field.value='查无此句';e.c.field.input();check(e.c.results.innerHTML.includes('没有匹配的原话'),'没有匹配有明确提示');
+ e.c.field.value='';e.c.field.input();check(!e.c.results.innerHTML.includes('blih-transcript-row"')&&!e.c.results.innerHTML.includes(' open>'),'清除查询恢复完整折叠字幕');
+ const rows={innerHTML:'',hasChildNodes(){return Boolean(this.innerHTML)},replaceChildren(){this.innerHTML=''}};
+ const group={dataset:{transcriptGroup:'0'},open:true,querySelector(){return rows}};
+ e.c.results.toggle({target:group});
+ check(rows.innerHTML.includes('测试字幕第 1 段'),'展开时真正加载首组原话');
+ group.open=false;e.c.results.toggle({target:group});
+ check(rows.innerHTML==='','关闭立即释放该组字幕行');
+}
 for(const [label,t,expected] of [['text-only',{content_text:'原文\n长行<&>结束'},'原文'],['bad-segments-text',{content_text:'坏时间数组仍用服务器文本',segments_json:'{invalid'},'坏时间数组'],['valid-segments-only',{segments_json:JSON.stringify([{start:0,text:'零秒'},{from:'01:23',content:'字符串时间'},{start:'  ',text:'无时间不造0'}])},'字符串时间']]){
- const p=structuredClone(real);p.transcript=t;const e=make(p);await e.transcript();check(e.count.biliTranscript===0,label+'不去B站');check(e.out.at(-1).html.includes(expected),label+'正文保存');check(e.states.at(-1).text.includes('课代表服务器'),label+'footer来源');e.c.node={dataset:{}};e.run('panel.querySelector=s=>s===".blih-context-bar"?null:node');await e.run('checkSavedStatus()');check(e.c.tabStates.transcript.ready,label+'顶部同一可用判定');proofs.push({case:label,...e.count});if(label==='valid-segments-only'){check((e.out.at(-1).html.match(/data-seek=/g)||[]).length===2,'只有合法0秒/时间字符串可点，空白不造时间');check(e.out.at(-1).html.includes('data-seek="83"'),'时间字符串01:23映射83秒')}
+ const p=structuredClone(real);p.transcript=t;const e=make(p);await e.transcript();check(e.count.biliTranscript===0,label+'不去B站');const rendered=e.out.at(-1).html;
+ if(t.segments_json && label==='valid-segments-only'){
+   e.c.transcript=t;
+   const rows=e.run('renderTranscriptRows(prepareTranscriptSearch(storedTranscriptPayload(transcript)).groups.flatMap(group=>group.rows))');
+   check(rows.includes(expected),label+'正文可展开');
+ }else check(rendered.includes(expected),label+'正文保存');check(e.states.at(-1).text.includes('课代表服务器'),label+'footer来源');e.c.node={dataset:{}};e.run('panel.querySelector=s=>s===".blih-context-bar"?null:node');await e.run('checkSavedStatus()');check(e.c.tabStates.transcript.ready,label+'顶部同一可用判定');proofs.push({case:label,...e.count});if(label==='valid-segments-only'){const rows=e.run('renderTranscriptRows(prepareTranscriptSearch(storedTranscriptPayload(transcript)).groups.flatMap(group=>group.rows))');check((rows.match(/class="blih-transcript-row"><button[^>]+data-seek=/g)||[]).length===2,'只有合法0秒/时间字符串可点，空白不造时间');check(rows.includes('data-seek="83"'),'时间字符串01:23映射83秒')}
 }
 const onlySub=structuredClone(real);onlySub.paragraph_summary=null;onlySub.quick_summary=null;const one=make(onlySub);await one.summary();await one.transcript();check(one.count.biliSummary===1&&one.count.biliTranscript===0,'仅缺概要只补概要，字幕仍服务器');check(one.states.at(-1).text.includes('课代表服务器'),'另一已有项来源不串');proofs.push({case:'only-summary-missing',...one.count})
 const onlySum=structuredClone(real);onlySum.transcript=null;const two=make(onlySum);await two.transcript();await two.summary();check(two.count.biliTranscript===1&&two.count.biliSummary===0,'仅缺字幕只补字幕，概要仍服务器');proofs.push({case:'only-transcript-missing',...two.count})
@@ -42,7 +67,7 @@ for (const target of ['official','transcript','analysis']) {
   check(e.run('activePanelTab') === target && e.run('autoTabSettled'), '真实404到正文：'+target)
   check(backgroundParagraphs === Number(target !== 'official'), '404只核查一次空段落：'+target)
   check(e.count.biliTranscript + emptySubtitles === Number(target !== 'official'), '本地字幕按需单读：'+target)
-  check(e.out.at(-1).html.includes({official:'当前B站公共概要',transcript:'测试字幕第 1 段',analysis:'尚未收录'}[target]), '最终正文与页签一致：'+target)
+  check(e.out.at(-1).html.includes({official:'当前B站公共概要',transcript:'blih-transcript-search',analysis:'尚未收录'}[target]), '最终正文与页签一致：'+target)
 }
 const p2=make();p2.location.href+='?p=2';await p2.transcript();await p2.summary();check(p2.count.biliTranscript===1&&p2.count.biliSummary===1&&p2.count.biliMetadata===1,'服务器P1不冒作P2；对应当前cid仅读公共资料');check(p2.states.at(-1).text.includes('分P不匹配'),'错误分P来源不伪装服务器');proofs.push({case:'wrong-server-page',...p2.count})
 const exact=structuredClone(real);exact.video.page_number=2;exact.video.cid=22;const match=make(exact);match.location.href+='?p=2';await match.transcript();await match.summary();check(match.count.biliTranscript+match.count.biliSummary+match.count.biliMetadata===0,'真正匹配P2服务器资料也是0B站');proofs.push({case:'matching-server-page2',...match.count})
@@ -96,7 +121,7 @@ const notice='B站API未找到可读取字幕，可能为B站临时关闭或UP�
 check(bg.includes(notice)&&timeout.run('isNoSubtitleError('+JSON.stringify(notice)+')'),'指定无字幕文案且仍正确识别无字幕，非网络错误');
 const original='官方总体摘要。'.repeat(200);timeout.c.longSummary=original;
 const longHtml=timeout.run('knownProject=null;renderMaterialConclusion({summary:longSummary,outline:[]})');
-check(longHtml.includes(original)&&!longHtml.includes('<details'),'官方长总体摘要保持完整且不重复折叠');
+check(longHtml.includes(original)&&longHtml.includes('<details class="blih-original-summary"><summary>查看原始摘要全文'),'官方长总体摘要完整保留在折叠区');
 const fallbackHtml=timeout.run('renderMaterialConclusion({content_markdown:"# 原始资料\\n只有原始文本",outline:[]})');
 check(fallbackHtml.includes('查看原始摘要全文'),'无摘要无章节时原始文本仍有兜底');
 // Clear policy refusal is cached, never converted into a missing-resource B站 fallback.

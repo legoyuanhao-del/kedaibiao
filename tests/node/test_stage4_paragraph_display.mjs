@@ -7,7 +7,7 @@ import { parseSummaryJson } from '../../web/src/utils/overview.js'
 import * as display from '../../web/src/utils/paragraphDisplay.js'
 
 const view = readFileSync(new URL('../../web/src/views/VideoDetailView.vue', import.meta.url), 'utf8')
-const formatters = view.slice(view.indexOf('function paragraphSourceLabel('), view.indexOf('const mobileMaterials ='))
+const formatters = view.slice(view.indexOf('function paragraphSourceLabel('), view.indexOf('function tabHas('))
 assert.ok(formatters.includes('function formatParagraphSummaryContract('))
 const desktop = vm.runInNewContext(`${formatters}\nformatParagraphSummaryContract`, {
   ...display, formatTimestamp, parseSummaryJson, mobile: { isMobile: false },

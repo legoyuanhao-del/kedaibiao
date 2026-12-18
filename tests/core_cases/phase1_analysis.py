@@ -136,11 +136,13 @@ except HTTPException as exc: check(exc.status_code==403,'旧散装生成入口�
 
 
 # 两用户同一瞬间请求：真实create_job唯一索引决定唯一付款人。
+with database.get_db() as db:
+    target=route._analysis_job_target(db.execute("SELECT * FROM videos WHERE id=?", (v,)).fetchone())
 barrier=threading.Barrier(2); result=[]; errors=[]
 def concurrent(uid):
     try:
         select_user(uid); barrier.wait()
-        result.append(jobs.create_job('analysis_chain_typed','BVTESTONE01',uid,params={'video_id':v},billing_segments=['A','B'],billing_duration_seconds=60,identity={'user':{'id':uid}}))
+        result.append(jobs.create_job('analysis_chain_typed',target,uid,params={'video_id':v},billing_segments=['A','B'],billing_duration_seconds=60,identity={'user':{'id':uid}}))
     except Exception as exc: errors.append(str(exc))
 threads=[threading.Thread(target=concurrent,args=(uid,)) for uid in (u1,u2)]
 for t in threads:t.start()
@@ -182,6 +184,9 @@ async def fixed_pipeline(vid,job_id,**kwargs):
     return {'classification_v2':{'status':'completed'}}
 route._ensure_analysis_pipeline = fixed_pipeline
 r=route.start_typed_analysis_chain(str(v),payload={'quote_key':route.get_analysis_chain_quote(str(v),'typed')['quote_key']});jid2=r['job_id']
+for panel in (False,True):
+    check(route._reader_chain_state(v,jid2,panel=panel)['job']['reused_summary'] is True,'只补专题时标明复用已有梳理及分类')
+    check(route._reader_chain_state(v,jid,panel=panel)['job']['reused_summary'] is False,'同一任务新生成的梳理不属于已有内容')
 jobs.claim_next_jobs('phase1-test-worker',1);jobs.execute_job(jid2,worker_id='phase1-test-worker')
 with database.get_db() as db:
     check(db.execute('SELECT status FROM jobs WHERE id=?',(jid2,)).fetchone()['status']=='succeeded','零观点卡而正文结构完整：专题可正式发布')

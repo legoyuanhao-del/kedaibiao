@@ -213,7 +213,10 @@ class ReleaseAssetsTest(unittest.TestCase):
         for case in cases:
             with self.subTest(case=case):
                 payload=self.base/('corrupt-'+case);tree=payload/'tree';tree.mkdir(parents=True)
-                (tree/'child').mkdir();(tree/'target.txt').write_text('original bytes');(tree/'target.txt').chmod(0o640)
+                (tree/'child').mkdir()
+                # umask 077 创建的目录本来就是 0700。明确初态，确保下面的 0700 确实篡改了权限。
+                (tree/'child').chmod(0o750)
+                (tree/'target.txt').write_text('original bytes');(tree/'target.txt').chmod(0o640)
                 link=tree/'00-link';link.symlink_to(protected)
                 expected=assets.scan(tree)
                 if case=='path':(tree/'target.txt').rename(tree/'renamed.txt')

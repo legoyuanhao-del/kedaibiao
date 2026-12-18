@@ -17,7 +17,10 @@ from fastapi import HTTPException
 from app.core.database import get_db
 from app.services.library import save_summary_if_absent, write_html_artifact
 from app.services import safety_refusal
-from app.services.llm import LLMSafetyEmpty, LLMContextLengthError, chat_completion, official_model_policy, same_model_correction
+from app.services.llm import (
+    LLMSafetyEmpty, LLMContextLengthError, official_model_policy,
+    reading_qwen_completion as chat_completion, same_model_correction,
+)
 from app.services.llm_output import record_output_validation
 from app.services.prompts import build_paragraph_summary_prompt
 from app.services.transcript_guard import assert_stored_transcript_safe, transcript_content_hash
@@ -111,12 +114,18 @@ def _markdown_from_parsed_chunks(chunks: list[dict[str, Any]]) -> str:
     return "\n".join(lines).strip()
 
 
-def _validate_outline_in_current_timeline(parsed: dict[str, Any], segments: list[dict[str, Any]] | None) -> None:
-    """章节时间不能跑到当前视频/当前分 P 字幕时间轴之外。"""
+def _validate_outline_in_current_timeline(
+    parsed: dict[str, Any], segments: list[dict[str, Any]] | None, *, require_subtitle_start: bool = False,
+) -> None:
+    """校验当前视频或分 P 的时间范围，新生成的分段还须选用字幕起点。"""
     ends: list[float] = []
+    legal_starts: set[int] = set()
     for segment in segments or []:
         if not isinstance(segment, dict):
             continue
+        start = _segment_start(segment)
+        if require_subtitle_start and start is not None and str(segment.get("text") or segment.get("content") or "").strip():
+            legal_starts.add(int(start))
         try:
             ends.append(float(segment.get("end", segment.get("to", segment.get("start", segment.get("from", 0)))) or 0))
         except (TypeError, ValueError):
@@ -128,6 +137,9 @@ def _validate_outline_in_current_timeline(parsed: dict[str, Any], segments: list
         points = [chapter.get("timestamp")] + [part.get("timestamp") for part in chapter.get("part_outline") or []]
         if any(float(point) > max_second for point in points):
             raise ParagraphSummaryFormatError("章节时间点超出当前视频/当前分 P 的字幕时间轴")
+        invalid = next((point for point in points if legal_starts and point not in legal_starts), None)
+        if invalid is not None:
+            raise ParagraphSummaryFormatError(f"章节时间点 {_timestamp_text(invalid)} 不对应当前字幕的起点")
 
 
 def _coverage_for(parsed: dict[str, Any], segments: list[dict[str, Any]] | None) -> dict[str, float]:
@@ -464,7 +476,7 @@ async def _ensure_project_paragraph_summary(
     }
     content, provider = await _generate_paragraph_outline(timeline, subtitle_segments, prompt_args, video_id)
     parsed = _parse_generated_markdown(content)
-    _validate_outline_in_current_timeline(parsed, subtitle_segments)
+    _validate_outline_in_current_timeline(parsed, subtitle_segments, require_subtitle_start=True)
     parsed["coverage"] = _coverage_for(parsed, subtitle_segments)
     if not has_complete_project_outline({"content_json": json.dumps(parsed, ensure_ascii=False)}):
         raise ParagraphSummaryFormatError("段落梗概没有覆盖到字幕尾部")
@@ -580,11 +592,11 @@ async def _generate_parseable_paragraph_summary(
     """校验范围、时间顺序与尾段覆盖。只对章节格式向同一模型校正一次。"""
     def validate(content: str) -> None:
         parsed = _parse_generated_markdown(content)
-        _validate_outline_in_current_timeline(parsed, subtitle_segments)
         if bounded:
             starts = [start for row in subtitle_segments or [] if (start := _segment_start(row)) is not None]
             if starts and parsed["outline"][0]["timestamp"] < int(min(starts)):
                 raise ParagraphSummaryFormatError("章节时间点早于当前字幕块的实际起点")
+        _validate_outline_in_current_timeline(parsed, subtitle_segments, require_subtitle_start=True)
         coverage = _coverage_for(parsed, subtitle_segments)
         if coverage["output_last_second"] < coverage["required_tail_second"]:
             raise _ParagraphTailMissing(parsed, coverage)

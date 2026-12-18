@@ -19,7 +19,7 @@ const [manifestText, options, content, index, layout, routes, exported, websiteB
 ])
 
 const manifest = JSON.parse(manifestText)
-assert.equal(manifest.version, '0.1.57')
+assert.equal(manifest.version, '0.1.60')
 assert.equal(manifest.name, '__MSG_extensionName__')
 assert.equal(manifest.action.default_title, '__MSG_extensionName__')
 assert.equal(manifest.default_locale, 'zh_CN')
@@ -46,4 +46,4 @@ for (const [name, source] of Object.entries({ manifestText, options, content, in
   }
 }
 
-console.log('product-brand-name PASS: 网站及网页导出为课代表，插件 v0.1.57 统一品牌')
+console.log('product-brand-name PASS: 网站及网页导出为课代表，插件 v0.1.60 统一品牌')

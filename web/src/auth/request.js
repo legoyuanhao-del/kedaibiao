@@ -45,7 +45,7 @@ export function sessionRequest(operation, label) {
     const work = sessionTail.then(async () => {
       if (signal.aborted) throw new Error(`${label}超时，结果尚未确认，请稍后重试。`)
       activeSessionSignal = signal
-      try { return await operation() }
+      try { return await operation({ signal }) }
       finally { if (activeSessionSignal === signal) activeSessionSignal = null }
     })
     // 队列跟随SDK真正结束，不能跟随仅UI超时的race提前放行下一次会话操作。

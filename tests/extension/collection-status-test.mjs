@@ -194,7 +194,9 @@ check(css.includes('.blih-tabs button { min-width:0;padding:0 3px;white-space:no
 }
 {
  const row = source.match(/<div class="blih-actions">([\s\S]*?)<\/div>/)[1]
- assert.equal((row.match(/<button /g)||[]).length,2)
+ assert.deepEqual(Array.from(row.matchAll(/<button id="([^"]+)"/g), match => match[1]), [
+   'blih-save-all', 'blih-library',
+ ])
  const e=make(), nodes=new Map()
  const bar={querySelector(key){if(!nodes.has(key)) nodes.set(key,{dataset:{}}); return nodes.get(key)}}
  e.context.bar=bar

@@ -1,4 +1,4 @@
-"""有限插件连接码；独立于网页会话、管理员能力和计费链。"""
+"""插件独立授权。只在网站明确同意后增加限于全文、专题的申请权限。"""
 from __future__ import annotations
 
 import hashlib
@@ -13,6 +13,8 @@ TOKEN_PREFIX = "blih_ext_"
 DEFAULT_TTL_DAYS = 30
 NEVER_EXPIRES_SENTINEL = "9999-12-31 23:59:59"
 SCOPES = frozenset({"extension:read", "extension:write"})
+PANEL_SCOPE = "extension:analysis"
+PANEL_ROUTE = re.compile(r"/api/videos/BV[A-Za-z0-9]{10}/panel-analysis/(quote|status|confirm)")
 VIDEO_RESULT_PATH = re.compile(r"^/api/videos/([A-Za-z0-9_:.-]+)/(user-analyses|prompt-results)$")
 CURRENT_PATH = "/api/me/extension-authorizations/current"
 
@@ -55,9 +57,12 @@ def expiry_fields(expires_at: str) -> dict:
             "ttl_mode": "permanent" if permanent else "30d"}
 
 
-def create_authorization(user_id: int, label: str, ttl_mode: str = "30d") -> dict:
+def create_authorization(user_id: int, label: str, ttl_mode: str = "30d", *, allow_analysis: bool = False) -> dict:
     if ttl_mode not in ("30d", "permanent"):
         raise ValueError("插件连接有效期无效")
+    if not isinstance(allow_analysis, bool):
+        raise ValueError("请明确选择是否允许插件发起积分分析")
+    scopes = sorted(SCOPES | {PANEL_SCOPE} if allow_analysis else SCOPES)
     permanent = ttl_mode == "permanent"
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
     with get_db() as db:
@@ -65,12 +70,12 @@ def create_authorization(user_id: int, label: str, ttl_mode: str = "30d") -> dic
             INSERT INTO extension_authorizations(user_id, token_hash, label, scopes_json, expires_at)
             VALUES (?, ?, ?, ?, COALESCE(?, datetime('now', ?)))
             RETURNING id, expires_at
-        """, (user_id, token_hash(token), label, json.dumps(sorted(SCOPES)),
+        """, (user_id, token_hash(token), label, json.dumps(scopes),
               NEVER_EXPIRES_SENTINEL if permanent else None, f"+{DEFAULT_TTL_DAYS} days")).fetchone()
-        audit(db, "extension_authorization_created", user_id, {"grant_id": row["id"], "ttl_mode": ttl_mode})
+        audit(db, "extension_authorization_created", user_id, {"grant_id": row["id"], "ttl_mode": ttl_mode, "allow_analysis": allow_analysis})
     return {"id": row["id"], "token": token, **expiry_fields(row["expires_at"]),
             "expires_in_seconds": None if permanent else DEFAULT_TTL_DAYS * 86400,
-            "scopes": sorted(SCOPES), "warning": "连接码仅在签发时显示，请勿转发。"}
+            "scopes": scopes, "warning": "授权仅限当前插件使用，请勿转发。"}
 
 
 def list_authorizations(user_id: int) -> list[dict]:
@@ -98,12 +103,20 @@ def resolve_authorization(token: str) -> dict | None:
         grant = db.execute("""SELECT u.*, e.id AS extension_grant_id, e.expires_at AS extension_expires_at, e.scopes_json
           FROM extension_authorizations e JOIN users u ON u.id=e.user_id
           WHERE e.token_hash=? AND e.revoked_at IS NULL AND e.expires_at>CURRENT_TIMESTAMP AND u.banned=0""", (token_hash(token),)).fetchone()
-    if not grant:
+    from .public_account_mode import permits_identity
+    if not grant or not permits_identity(grant.get("phone_identity_hash")):
         return None
+    if grant.get("phone_masked"):
+        from .phone_identity import sessions_enabled
+
+        if not sessions_enabled():
+            return None
     grant = dict(grant)
     try:
         scopes = json.loads(grant.get("scopes_json") or "[]")
-        if not isinstance(scopes, list) or not scopes or any(not isinstance(s, str) or s not in SCOPES for s in scopes) or len(set(scopes)) != len(scopes):
+        if not isinstance(scopes, list) or not scopes or any(not isinstance(s, str) or s not in SCOPES | {PANEL_SCOPE} for s in scopes) or len(set(scopes)) != len(scopes):
+            return None
+        if PANEL_SCOPE in scopes and not SCOPES.issubset(scopes):
             return None
         grant["extension_authorization"] = {"kind": "extension", **expiry_fields(grant["extension_expires_at"]), "scopes": scopes}
     except (ValueError, TypeError):
@@ -132,6 +145,9 @@ def revoke_current(user_id: int, grant_id: int) -> int:
 
 
 def scope_for_request(method: str, path: str) -> str | None:
+    panel = PANEL_ROUTE.fullmatch(path)
+    if panel and method.upper() == ("POST" if panel[1] == "confirm" else "GET"):
+        return PANEL_SCOPE
     if method.upper() == "GET":
         if path in {"/api/me", "/api/health", "/api/bilibili/subtitle", "/api/bilibili/conclusion", "/api/videos/parts-status", "/api/creators"}:
             return "extension:read"

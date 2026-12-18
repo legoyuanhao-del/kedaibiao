@@ -170,7 +170,8 @@ async def main():
         with patch.dict(os.environ,{'BLIH_LOCAL_MAILBOX_DIR':str(td/'mail')},clear=True):
             state=await auth.account_service_status()
             check(not state['email_available'] and not state['registration_available'],'本地收件箱不能声明真实注册可用')
-            check(set(state)=={'login_available','registration_available','email_available','message','public_accounts_enabled'},'匿名状态不泄露地址/身份/凭据')
+            check(set(state)=={'login_available','registration_available','email_available','phone_available','message','public_accounts_enabled'},'匿名状态不泄露地址/身份/凭据')
+            check(state['phone_available'] is False,'仅配置邮箱时不开放短信入口')
     smtp=dict(host='smtp.example.invalid',port=465,username='test',password='test',from_addr='noreply@example.invalid',from_name='B站课代表',use_tls=True)
     with patch('aiosmtplib.send',AsyncMock(side_effect=RuntimeError('secret'))):
         await rejected(auth._SmtpDelivery(smtp).send_email(template(),{}),503,'SMTP拒绝也明确失败')

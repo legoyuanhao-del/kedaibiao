@@ -12,7 +12,7 @@ assert.deepEqual(manifest.host_permissions, [
 ])
 assert.ok(!manifest.optional_host_permissions && !manifest.optional_permissions)
 const bridge = manifest.content_scripts.find(entry => entry.js.includes('web_auth_bridge.js'))
-assert.deepEqual(bridge.matches, ['https://kedaibiao.legogogogo.cn/me*'])
+assert.deepEqual(bridge.matches, ['https://kedaibiao.legogogogo.cn/*'])
 assert.equal(bridge.run_at, 'document_idle')
 assert.equal(bridge.world || 'ISOLATED', 'ISOLATED')
 

@@ -9,6 +9,7 @@ from typing import Annotated
 from ..shared import *
 from .list_detail import _find_video_part
 from app.core.video_key import video_identity
+from app.services.account_identity import identity_verified
 from app.services.jobs import is_job_submitter_banned, job_creation_response, register_handler
 from app.services.library import VideoContentConflictError
 from app.services.credit_ledger import LedgerError, price_quote
@@ -118,9 +119,10 @@ async def generate_paragraph_summary(video_key: str) -> dict[str, Any]:
 def _paragraph_quote(db, row: dict[str, Any], user: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None]:
     video_id = row["id"]
     account = db.execute(
-        "SELECT credits, email_verified, banned FROM users WHERE id=?", (user.get("id"),),
+        "SELECT credits, email_verified, phone_masked, banned FROM users WHERE id=?", (user.get("id"),),
     ).fetchone()
-    balance = int((account or {}).get("credits") or 0)
+    from app.services.credit_ledger import available_credits
+    balance = available_credits(db, user["id"]) if account else 0
     existing = get_paragraph_summary_bundle(video_id, db=db)["has_outline"]
     active = db.execute("""SELECT id, user_id FROM jobs
         WHERE target_bvid=? AND exclusion_group=? AND status IN ('queued', 'running') LIMIT 1""",
@@ -149,7 +151,7 @@ def _paragraph_quote(db, row: dict[str, Any], user: dict[str, Any]) -> tuple[dic
         reason = "请先登录。"
     elif account["banned"]:
         reason = "账号已封禁。"
-    elif not account["email_verified"]:
+    elif not identity_verified(account):
         reason = "请先验证邮箱。"
     elif balance < price["amount"]:
         reason = "积分不足。"

@@ -24,11 +24,14 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
+import stat
 import sys
 import tempfile
 import time
@@ -42,6 +45,8 @@ from mirrorlib import consistent_snapshot, sha256_file
 BUNDLE_SCHEMA = 3
 AUTHORITY_SCHEMA = 2
 ASSET_DIR = "files"
+HOURLY_BATCH = re.compile(r"h-[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+WEEKLY_BATCH = re.compile(r"w-[0-9]{4}-W[0-9]{2}")
 
 
 def _atomic_write(path: Path, obj: dict) -> None:
@@ -113,13 +118,103 @@ def _copy_asset(src: Path, dst: Path, expect: dict) -> int:
         tmp.unlink(missing_ok=True)
 
 
+class FrozenBatchFiles:
+    """Reuse validated regular files only inside the locked M5 batch root."""
+
+    def __init__(self, target: Path):
+        self.paths = {}
+        if target.parent != target.parent.resolve():
+            raise ValueError("M5 批次根不能通过软链访问")
+        if not (HOURLY_BATCH.fullmatch(target.name) or WEEKLY_BATCH.fullmatch(target.name)):
+            raise ValueError("去重只能用于固定的 M5 小时批次或周批次")
+        hourly, weekly = [], []
+        for path in target.parent.iterdir():
+            if path == target or path.is_symlink() or not path.is_dir():
+                continue
+            if HOURLY_BATCH.fullmatch(path.name):
+                hourly.append(path)
+            elif WEEKLY_BATCH.fullmatch(path.name):
+                marker = path / ".complete"
+                if marker.is_file() and not marker.is_symlink():
+                    weekly.append(path)
+        prior = sorted(weekly, reverse=True)[:1]
+        prior += sorted(hourly, key=lambda p: p.stat().st_mtime_ns, reverse=True)[:2]
+        for batch in prior:
+            self._index_batch(batch)
+
+    def _index_batch(self, batch: Path):
+        manifest = batch / "bundle.json"
+        if manifest.is_symlink() or not manifest.is_file():
+            return
+        try:
+            bundle = json.loads(manifest.read_bytes())
+            if bundle.get("schemaVersion") != BUNDLE_SCHEMA or bundle.get("assetRoot") != ASSET_DIR:
+                return
+            for name, spec in (bundle.get("files") or {}).items():
+                path = mirrorlib.safe_subpath(batch, f"{ASSET_DIR}/{name}")
+                self.remember(path, spec)
+            for name, spec in (bundle.get("dbFingerprints") or {}).items():
+                if name in mirrorlib.DB_NAMES:
+                    path = mirrorlib.safe_subpath(batch, f"db/{name}")
+                    self.remember(path, spec, database=True)
+        except (OSError, RuntimeError, ValueError, TypeError, AttributeError, KeyError):
+            # A stale or malformed prior view cannot prevent fresh export.
+            return
+
+    def remember(self, path: Path, spec: dict, *, database: bool = False):
+        key = (path.name if database else None, spec["sha256"], spec["bytes"])
+        self.paths.setdefault(key, path)
+
+    def link(self, destination: Path, spec: dict, *, database: bool = False) -> bool:
+        key = (destination.name if database else None, spec["sha256"], spec["bytes"])
+        source = self.paths.get(key)
+        if source is None or source == destination:
+            return False
+        try:
+            before = source.lstat()
+            if not (
+                stat.S_ISREG(before.st_mode)
+                and source.parent.resolve() == source.parent
+                and stat.S_IMODE(before.st_mode) == 0o640
+                and before.st_uid == os.geteuid()
+                and before.st_gid == os.getegid()
+                and before.st_size == spec["bytes"]
+                and sha256_file(source) == spec["sha256"]
+            ):
+                self.paths.pop(key, None)
+                return False
+            if database and any(
+                (side := source.with_name(source.name + suffix)).exists() and side.stat().st_size
+                for suffix in ("-wal", "-journal")
+            ):
+                return False
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix=".reuse-", dir=destination.parent) as temp:
+                linked = Path(temp) / "file"
+                os.link(source, linked, follow_symlinks=False)
+                after = linked.lstat()
+                if (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns) != (
+                    before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns
+                ):
+                    self.paths.pop(key, None)
+                    return False
+                os.replace(linked, destination)
+            return True
+        except OSError as exc:
+            if exc.errno not in {errno.ENOENT, errno.EXDEV, errno.EMLINK, errno.ENOTSUP}:
+                raise
+            self.paths.pop(key, None)
+            return False
+
+
 def build(data_root: Path, out_dir: Path, *,
           repo_root: str | Path | None = None,
           allow_partial_schema: bool = False,
           producer: str = "export_bundle.py",
           allowed_roots=None, allowed_mounts=None,
           allow_unverified_mount: bool = False,
-          reserve_bytes: int = 2 * 1024 ** 3) -> dict:
+          reserve_bytes: int = 2 * 1024 ** 3,
+          reuse_frozen_batches: bool = False) -> dict:
     data_root = Path(data_root).resolve()
     out_dir = Path(out_dir).absolute()
     pre = preflight(data_root, out_dir, allowed_roots=allowed_roots,
@@ -135,6 +230,8 @@ def build(data_root: Path, out_dir: Path, *,
     if not parent.is_dir():
         raise RuntimeError(f"导出目录的上级不存在: {parent}")
 
+    reuse = FrozenBatchFiles(out_dir) if reuse_frozen_batches else None
+    reused_asset_bytes = reused_db_bytes = 0
     staging = Path(tempfile.mkdtemp(prefix=".export-stage-", dir=str(parent)))
     try:
         # 1) 双库一致快照
@@ -179,11 +276,19 @@ def build(data_root: Path, out_dir: Path, *,
         ok, avail = mirrorlib.free_space_ok(parent, need, reserve_bytes)
         if not ok:
             raise RuntimeError(f"导出余量不足: 需要 {need}B，可用 {avail}B，保留 {reserve_bytes}B")
-        copied = 0
+        asset_bytes = 0
         for rel, spec in files.items():
-            mirrorlib.safe_subpath(data_root, rel)
-            n = _copy_asset(data_root / rel, staging / ASSET_DIR / rel, spec)
-            copied += n
+            source = mirrorlib.safe_subpath(data_root, rel)
+            destination = staging / ASSET_DIR / rel
+            if reuse and reuse.link(destination, spec):
+                if source.stat().st_size != spec["bytes"] or sha256_file(source) != spec["sha256"]:
+                    raise RuntimeError(f"资源在导出过程中变化，拒绝: {source}")
+                reused_asset_bytes += spec["bytes"]
+            else:
+                _copy_asset(source, destination, spec)
+                if reuse:
+                    reuse.remember(destination, spec)
+            asset_bytes += spec["bytes"]
 
         db_logical = {}
         for name, info in snaps.items():
@@ -195,6 +300,8 @@ def build(data_root: Path, out_dir: Path, *,
                                     else datalib.simple_db_digest(c))
             finally:
                 c.close()
+            if reuse and reuse.link(Path(info["db"]), info, database=True):
+                reused_db_bytes += info["bytes"]
 
         bundle = {
             "schemaVersion": BUNDLE_SCHEMA,
@@ -210,7 +317,7 @@ def build(data_root: Path, out_dir: Path, *,
                                      "categories": fp["operationalCategories"]},
             "contentFingerprint": fp["contentFingerprint"],
             "fileWatermark": file_watermark,
-            "assetBytes": copied,
+            "assetBytes": asset_bytes,
             "contentId": _sha_bytes(json.dumps(
                 {"content": fp["content"], "operational": fp["operational"],
                  "files": file_watermark}, separators=(",", ":")).encode()),
@@ -237,6 +344,8 @@ def build(data_root: Path, out_dir: Path, *,
                 "sensitiveTables": sorted(datalib.SENSITIVE_TABLES),
             },
         }
+        if reuse:
+            bundle["diskReuse"] = {"assetBytes": reused_asset_bytes, "databaseBytes": reused_db_bytes}
         authority = {
             "schemaVersion": AUTHORITY_SCHEMA,
             "producedAt": bundle["createdAt"],
@@ -264,7 +373,7 @@ def build(data_root: Path, out_dir: Path, *,
         return {"bundle": str(out_dir / "bundle.json"),
                 "authority": str(out_dir / "authority.json"),
                 "contentId": bundle["contentId"],
-                "files": len(files), "assetBytes": copied,
+                "files": len(files), "assetBytes": asset_bytes,
                 "refGaps": len(refs["gaps"]),
                 "gapSamples": refs["gaps"][:10],
                 "complete": bundle["complete"],
@@ -305,6 +414,8 @@ def main() -> int:
                     help="生产必填：真实挂载点（如 /mnt/backup）")
     ap.add_argument("--allow-unverified-mount", action="store_true",
                     help="仅隔离测试：显式跳过挂载校验（清单会记 verified=false）")
+    ap.add_argument("--reuse-frozen-batches", action="store_true",
+                    help="由持有批次根锁的 M5 远端入口复用已核内容")
     args = ap.parse_args()
     if not args.allowed_mount and not args.allow_unverified_mount:
         ap.error("生产必须提供 --allowed-mount（真实挂载点）；"
@@ -312,7 +423,8 @@ def main() -> int:
     out = build(Path(args.data), Path(args.out), repo_root=args.repo,
                 allow_partial_schema=args.allow_partial_schema,
                 allowed_mounts=args.allowed_mount or None,
-                allow_unverified_mount=args.allow_unverified_mount)
+                allow_unverified_mount=args.allow_unverified_mount,
+                reuse_frozen_batches=args.reuse_frozen_batches)
     print(json.dumps(out, ensure_ascii=False))
     return 0 if out["complete"] else 3
 

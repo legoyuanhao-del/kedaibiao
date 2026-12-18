@@ -19,6 +19,15 @@ function writeCoverDefault(v) {
   } catch {}
 }
 
+export function useCoverPreference() {
+  const coverDefault = ref(readCoverDefault())
+  function setCoverDefault(value) {
+    coverDefault.value = Boolean(value)
+    writeCoverDefault(coverDefault.value)
+  }
+  return { coverDefault, setCoverDefault }
+}
+
 export function useMe() {
   const auth = useAuthStore()
 
@@ -29,7 +38,7 @@ export function useMe() {
 
   const myJobs = ref([])
   const jobsLoading = ref(false)
-  const coverDefault = ref(readCoverDefault())
+  const { coverDefault, setCoverDefault } = useCoverPreference()
   const passwordForm = ref({ old: '', new: '', confirm: '' })
   const passwordMessage = ref('')
 
@@ -49,11 +58,6 @@ export function useMe() {
     } finally {
       loading.value = false
     }
-  }
-
-  function setCoverDefault(v) {
-    coverDefault.value = Boolean(v)
-    writeCoverDefault(Boolean(v))
   }
 
   async function saveDisplayPref(pref) {

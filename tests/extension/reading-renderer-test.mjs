@@ -17,7 +17,7 @@ const check=(id,pass,extra={})=>checks.push({id,pass:Boolean(pass),...extra})
 const normalize=x=>String(x).replace(/\s+/g,' ').trim()
 const text=html=>normalize(String(html).replace(/<[^>]*>/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#(?:0?39);/g,"'").replace(/&amp;/g,'&'))
 const root=html=>String(html).startsWith('<div class="blih-reading-content">')&&String(html).endsWith('</div></div>')
-check('reader-api-seven-functions',['readingGuide','renderAnalysis','renderMarkdown','desktopParagraphOverview','bind','playableMotionCards','createMotionEmbedController'].every(k=>typeof api[k]==='function')&&Object.keys(api).length===7)
+check('reader-api-reading-functions',['readingGuide','renderAnalysis','renderMarkdown','desktopParagraphOverview','bind','playableMotionCards','createMotionEmbedController','groupTranscript','readingChapters','searchTranscript','storedReadingChapters','transcriptOriginal','transcriptTime'].every(k=>typeof api[k]==='function')&&Object.keys(api).length===13)
 const roleIntro = '甲提议重新审议，乙主张暂时搁置。'
 const people = {
   type: 'role_relation', component_id: 'people', anchor: { excerpt: roleIntro },

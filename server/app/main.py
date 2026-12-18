@@ -60,8 +60,7 @@ def create_app() -> FastAPI:
     ensure_jobs_columns()
     ensure_default_prompt_templates()
     app = FastAPI(title="B站课代表", version="0.1.0")
-    # 正式账号只接受 SuperTokens 的邮箱会话；缺 Core 时受保护业务返回 503，
-    # 绝不能暗中退回旧的 Bearer/手机号密码体系。
+    # 邮箱和短信验证码登录共用 SuperTokens 会话；缺 Core 时受保护业务返回 503。
     from app.services.mature_auth import configured as mature_auth_configured, initialise as initialise_mature_auth
     initialise_mature_auth()
     if mature_auth_configured():
@@ -126,8 +125,16 @@ def create_app() -> FastAPI:
                 return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers={"Cache-Control": "no-store"})
             # call_next still enters maintenance_write_gate; no write-gate exemption.
             return await call_next(request)
-        from app.services.public_account_mode import enabled as accounts_enabled, MESSAGE
+        from app.services.public_account_mode import enabled as accounts_enabled, phone_trial, MESSAGE
         path = request.url.path
+        # 在身份 SDK 之前阻止邮箱注册、找回和原生验证码接口。
+        if phone_trial() and path.lower().startswith('/api/auth/') and not (
+            request.method == "POST" and path in {
+                "/api/auth/phone/send", "/api/auth/phone/verify", "/api/auth/session/refresh", "/api/auth/signout",
+            }
+        ):
+            return JSONResponse(status_code=403, content={'detail': {'code': 'PHONE_TRIAL_ONLY', 'message': '当前仅开放手机号试用。'}},
+                                headers={'Cache-Control': 'no-store'})
         if request.method == "POST" and path in RETIRED_AUTH_PATHS:
             return await call_next(request)
         if not accounts_enabled() and (path == '/api/auth' or path.startswith('/api/auth/') or path == '/api/me' or path.startswith('/api/me/')):
@@ -249,7 +256,7 @@ def create_app() -> FastAPI:
             if motion_asset:
                 return JSONResponse(status_code=500, content={"detail": "motion resource unavailable"}, headers={"Cache-Control": "no-store"})
             raise
-        if motion_asset:
+        if motion_asset or path in {"/api/auth/phone/send", "/api/auth/phone/verify"}:
             response.headers["Cache-Control"] = "no-store"
         elif (
             request.method == "GET"
@@ -349,6 +356,8 @@ def create_app() -> FastAPI:
 
         if (method == "POST" and path in RETIRED_AUTH_PATHS) or path == "/api/extension/download":
             return
+        if method == "POST" and path in {"/api/auth/phone/send", "/api/auth/phone/verify"}:
+            return  # 路由内单独检查开关、限流和 Core 挑战；入口允许匿名访问。
 
         # EA-19：发布脚本需要在没有浏览器 session 的情况下开/关维护闸门。
         # 仅把精确 GET/POST 交给维护路由验证其专用令牌；不使用后台会话代替它。

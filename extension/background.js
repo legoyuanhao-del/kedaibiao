@@ -18,7 +18,7 @@ async function fetchJson(url) {
 }
 
 // 插件只保留经服务器核验的 Bearer 凭据，不保存用户密码，也不从网页读取任何 refresh token。
-// 手动连接和一次性网页回跳均须通过 /api/me 核验。
+// 网页回跳的凭据须通过 /api/me 核验。
 const BG_SERVER_URL = KDB_SITE;
 const CONNECT_WINDOW_MS = 10 * 60 * 1000;
 let serverConnectionOperation = 0;
@@ -55,13 +55,8 @@ async function getActiveServerToken() {
   return stored.serverToken;
 }
 
-async function explicitServerLogin({ authorizationCode }, operation) {
-  if (operation === undefined) {
-    operation = ++serverConnectionOperation;
-    await withServerSessionLock(() => chrome.storage.local.remove("pendingWebConnect"));
-  }
-  const token = String(authorizationCode || "").trim();
-  if (!token) throw new Error("请从网站“我的账户”领取并粘贴插件连接码。");
+async function verifyWebConnection(token, operation) {
+  if (typeof token !== "string" || !token.trim()) throw new Error("没有收到有效的插件连接，请重新连接。");
   // 不携带网页Cookie；普通网页登录身份不能代替有限插件连接。
   const res = await fetch(`${BG_SERVER_URL}/api/me`, {
     credentials: "omit",
@@ -78,20 +73,20 @@ async function explicitServerLogin({ authorizationCode }, operation) {
   const expires = authorization?.expires_at;
   const serverExpiresAt = typeof expires === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|\+00:00)$/.test(expires) ? Date.parse(expires) : NaN;
   const validScopes = Array.isArray(scopes) && scopes.includes("extension:read")
-    && scopes.every(scope => scope === "extension:read" || scope === "extension:write")
+    && scopes.every(scope => scope === "extension:read" || scope === "extension:write" || scope === "extension:analysis")
+    && (!scopes.includes("extension:analysis") || scopes.includes("extension:write"))
     && new Set(scopes).size === scopes.length;
   if (!Number.isInteger(data?.id) || data.id <= 0 || authorization?.kind !== "extension" || !validScopes || !Number.isFinite(serverExpiresAt) || serverExpiresAt <= Date.now()) {
-    throw new Error("连接码无效或已过期，请到网站重新生成插件连接码；普通网页登录令牌不能用于插件连接。");
+    throw new Error("插件授权无效或已过期，请到个人中心重新连接；普通网页登录令牌不能用于插件连接。");
   }
   const expiresAt = serverExpiresAt;
   const permanent = authorization.never_expires === true && authorization.ttl_mode === "permanent";
   await withServerSessionLock(async () => {
-    if (operation !== serverConnectionOperation || expiresAt <= Date.now()) throw new Error("连接操作已被后续操作替代或连接码已过期，请重新连接。");
+    if (operation !== serverConnectionOperation || expiresAt <= Date.now()) throw new Error("连接操作已被后续操作替代或授权已过期，请重新连接。");
     await chrome.storage.local.set({ serverReconnectRequired: false, serverToken: token, serverTokenExpiresAt: expiresAt, serverTokenNeverExpires: permanent, serverTokenTtlMode: permanent ? "permanent" : "30d", serverAuthorizationKind: "extension" });
     await chrome.storage.local.remove("serverPassword");
   });
   if (operation !== serverConnectionOperation) throw new Error("连接操作已被后续操作替代。");
-  return { token, account: "已连接插件", expiresAt, authorizationKind: "extension" };
 }
 
 async function explicitServerLogout() {
@@ -101,7 +96,7 @@ async function explicitServerLogout() {
   if (operation !== serverConnectionOperation) return { superseded: true, revoked: false, warning: "", message: "连接状态已由后续操作更新。" };
   // 先清本机，所有页面立即停止展示旧身份的缓存。只向服务器撤当前码。
   if (operation === serverConnectionOperation) await clearStoredServerSession(token);
-  if (!token) return { revoked: false, alreadyInvalid: true, warning: "", message: "本机已断开，原连接码已无效。" };
+  if (!token) return { revoked: false, alreadyInvalid: true, warning: "", message: "本机已断开，原授权已无效。" };
   try {
     const res = await fetch(`${BG_SERVER_URL}/api/me/extension-authorizations/current`, {
       method: "DELETE",
@@ -109,37 +104,77 @@ async function explicitServerLogout() {
       cache: "no-store",
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (res.status === 200 || res.status === 204) return { revoked: true, warning: "", message: "已断开，并撤销当前插件连接码。" };
-    if (res.status === 401) return { revoked: false, alreadyInvalid: true, warning: "", message: "本机已断开，原连接码已无效。" };
-    return { revoked: false, warning: "本机已断开，服务器撤销未确认，可到网页撤销全部连接码。", status: res.status };
+    if (res.status === 200 || res.status === 204) return { revoked: true, warning: "", message: "已断开，并撤销当前插件授权。" };
+    if (res.status === 401) return { revoked: false, alreadyInvalid: true, warning: "", message: "本机已断开，原授权已无效。" };
+    return { revoked: false, warning: "本机已断开，服务器撤销未确认，可到网页撤销全部连接。", status: res.status };
   } catch (_error) {
-    return { revoked: false, warning: "本机已断开，服务器撤销未确认，可到网页撤销全部连接码。" };
+    return { revoked: false, warning: "本机已断开，服务器撤销未确认，可到网页撤销全部连接。" };
   }
 }
 
-async function beginWebConnect() {
+async function createWebConnectState(tabId = null) {
   ++serverConnectionOperation;
   const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
-  await withServerSessionLock(() => chrome.storage.local.set({ pendingWebConnect: { state, expiresAt: Date.now() + CONNECT_WINDOW_MS } }));
-  const url = BG_SERVER_URL + "/me?tab=account&plugin_connect=1&state=" + state;
+  await withServerSessionLock(() => chrome.storage.local.set({ pendingWebConnect: { state, tabId, expiresAt: Date.now() + CONNECT_WINDOW_MS } }));
+  return state;
+}
+
+async function beginWebConnect() {
+  const state = await createWebConnectState();
+  const url = BG_SERVER_URL + "/me?tab=credits&plugin_connect=1&panel_analysis=1&state=" + state;
   await chrome.tabs.create({ url });
   return { url };
 }
 
-async function acceptWebConnect(message, sender) {
+function assertWebConnectSender(sender) {
   const page = new URL(sender.url);
   if (page.origin !== BG_SERVER_URL || page.pathname !== "/me" || sender.frameId !== 0) throw new Error("连接来源无效。");
+}
+
+async function startSiteWebConnect(sender) {
+  assertWebConnectSender(sender);
+  if (!Number.isInteger(sender.tab?.id) || sender.tab.id < 0) throw new Error("连接页面无效。");
+  return { state: await createWebConnectState(sender.tab.id) };
+}
+
+async function acceptWebConnect(message, sender) {
+  assertWebConnectSender(sender);
   const operation = await withServerSessionLock(async () => {
     const { pendingWebConnect: pending } = await chrome.storage.local.get({ pendingWebConnect: null });
-    await chrome.storage.local.remove("pendingWebConnect");
-    if (!pending || pending.expiresAt <= Date.now() || typeof message.state !== "string" || message.state.length !== 32) throw new Error("连接请求已失效。");
+    if (pending?.tabId != null && pending.tabId !== sender.tab?.id) throw new Error("连接页面不匹配。");
+    if (!pending || pending.expiresAt <= Date.now()) {
+      await chrome.storage.local.remove("pendingWebConnect");
+      throw new Error("连接请求已失效。");
+    }
+    if (typeof message.state !== "string" || message.state.length !== 32) throw new Error("连接请求不匹配。");
     let difference = 0;
     for (let i = 0; i < 32; i++) difference |= pending.state.charCodeAt(i) ^ message.state.charCodeAt(i);
     if (difference) throw new Error("连接请求不匹配。");
+    await chrome.storage.local.remove("pendingWebConnect");
     return ++serverConnectionOperation;
   });
-  await explicitServerLogin({ authorizationCode: message.token }, operation);
+  await verifyWebConnection(message.token, operation);
   return { connected: true };
+}
+
+async function readServerCredits() {
+  const token = await getActiveServerToken();
+  if (!token) return { connected: false };
+  const response = await fetch(`${BG_SERVER_URL}/api/me?include_credits=1`, {
+    credentials: "omit",
+    cache: "no-store",
+    signal: AbortSignal.timeout(10000),
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401) {
+    if (await clearStoredServerSession(token, true)) return { connected: false };
+    return { stale: true };
+  }
+  if (!response.ok) throw new Error("暂时无法查询可用积分。");
+  const account = await response.json();
+  if (await getActiveServerToken() !== token) return { stale: true };
+  const credits = account?.credits;
+  return { connected: true, credits: Number.isSafeInteger(credits) && credits >= 0 ? credits : null };
 }
 
 function assertProjectServerUrl(url) {
@@ -157,10 +192,14 @@ function assertProjectServerUrl(url) {
 
 async function fetchServerJson({ url, method = "GET", body = null }) {
   assertProjectServerUrl(url);
+  const path = decodeURIComponent(new URL(url).pathname);
+  if (path.includes("/panel-analysis/") || (method !== "GET" && !(method === "POST" && path === "/api/videos/capture"))) {
+    throw new Error("请从当前视频的对应功能操作。");
+  }
   const token = await getActiveServerToken();
 
   const options = {
-    method,
+    method, redirect: "error",
     // 不让同浏览器中的网站 session 混入 extension origin 的跨域请求。否则有效
     // Cookie 会在服务端先被识别，绕开随后为插件码执行的端点+方法 allowlist。
     credentials: "omit",
@@ -689,9 +728,54 @@ async function publicRequest(path, payload) {
   return data;
 }
 
+// 只接收顶层视频页的结构化请求。消费接口不走通用转发，也不使用网页登录态。
+async function panelAnalysisRequest(message, sender) {
+  const invalid = { ok: false, status: 400, error: "请刷新当前分 P 后重试。" };
+  const { action, bvid, page, scope, jobId, quoteKey } = message;
+  const source = new URL(sender.url);
+  if (sender.frameId !== 0 || !Number.isInteger(sender.tab?.id) || sender.tab.id < 0 ||
+      source.origin !== "https://www.bilibili.com" || typeof bvid !== "string" ||
+      !/^BV[A-Za-z0-9]{10}$/.test(bvid) || source.pathname.replace(/\/$/, "") !== "/video/" + bvid ||
+      !Number.isSafeInteger(page) || page <= 0 || Number(source.searchParams.get("p") ?? "1") !== page ||
+      !["quote", "submit", "status"].includes(action) ||
+      !["standardize", "typed"].includes(scope) ||
+      (action === "submit" && (typeof quoteKey !== "string" || !/^\d{10}\.[a-f0-9]{64}$/.test(quoteKey))) ||
+      (jobId !== undefined && (action !== "status" || typeof jobId !== "string" || !/^[a-f0-9]{32}$/.test(jobId)))) return invalid;
+
+  const token = await getActiveServerToken();
+  const reconnect = { ok: false, status: 401, error: "请先连接账号。" };
+  if (!token) return reconnect;
+  const submit = action === "submit";
+  const url = new URL(BG_SERVER_URL + "/api/videos/" + bvid + "/panel-analysis/" + (submit ? "confirm" : action));
+  url.searchParams.set("page_number", String(page));
+  if (action === "quote") url.searchParams.set("scope", scope);
+  if (jobId) url.searchParams.set("job_id", jobId);
+  const headers = { Authorization: "Bearer " + token };
+  if (submit) headers["Content-Type"] = "application/json";
+  const response = await fetch(url.href, {
+    credentials: "omit", cache: "no-store", redirect: "error",
+    method: submit ? "POST" : "GET", headers, signal: AbortSignal.timeout(12000),
+    ...(submit ? { body: JSON.stringify({ scope, quote_key: quoteKey }) } : {}),
+  });
+  if (response.status === 401) {
+    await clearStoredServerSession(token, true);
+    return reconnect;
+  }
+  if (!response.ok) return { ok: false, status: response.status, error: "暂时无法完成本次请求。" };
+  const data = await response.json();
+  if (await getActiveServerToken() !== token) return reconnect;
+  return { ok: true, data };
+}
+
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "SERVER_AUTH_BEGIN_WEB_CONNECT" || message?.type === "SERVER_AUTH_CALLBACK") {
-    const work = message.type === "SERVER_AUTH_CALLBACK" ? acceptWebConnect(message, _sender) : beginWebConnect();
+  if (message?.type === "PANEL_ANALYSIS") {
+    panelAnalysisRequest(message, _sender).then(sendResponse).catch(() =>
+      sendResponse({ ok: false, status: 0, error: "连接暂时中断，请核对进度。" }));
+    return true;
+  }
+  if (message?.type === "SERVER_AUTH_BEGIN_WEB_CONNECT" || message?.type === "SERVER_AUTH_SITE_CONNECT" || message?.type === "SERVER_AUTH_CALLBACK") {
+    const work = message.type === "SERVER_AUTH_CALLBACK" ? acceptWebConnect(message, _sender)
+      : message.type === "SERVER_AUTH_SITE_CONNECT" ? startSiteWebConnect(_sender) : beginWebConnect();
     work.then(data => sendResponse({ ok: true, data })).catch(error => sendResponse({ ok: false, error: error.message }));
     return true;
   }
@@ -725,11 +809,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
-  // 仅由用户点击登录按钮显式发起。这里不接受任意 URL，避免把账号密码转发到其它站点。
-  if (message?.type === "SERVER_AUTH_LOGIN") {
-    explicitServerLogin(message)
+  if (message?.type === "SERVER_AUTH_CREDITS") {
+    readServerCredits()
       .then((data) => sendResponse({ ok: true, data }))
-      .catch((error) => sendResponse({ ok: false, error: error.message, status: error.status || 0, code: error.code }));
+      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 

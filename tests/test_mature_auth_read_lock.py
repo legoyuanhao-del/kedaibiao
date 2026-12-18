@@ -32,7 +32,13 @@ def account(tmp_path, monkeypatch):
     recipe_id = object()
     container.get_recipe_user_id.return_value = recipe_id
     session = Mock(return_value=AsyncMock(return_value=container))
-    get_user = AsyncMock(return_value=SimpleNamespace(emails=["member@example.invalid"]))
+    def core_user(email, *, advertised_emails=None):
+        return SimpleNamespace(
+            emails=[email] if advertised_emails is None else advertised_emails,
+            login_methods=[SimpleNamespace(recipe_id="emailpassword", recipe_user_id=recipe_id, email=email)],
+        )
+
+    get_user = AsyncMock(return_value=core_user("member@example.invalid"))
     verified = AsyncMock(return_value=True)
     monkeypatch.setattr(mature_auth, "configured", lambda: True)
     monkeypatch.setattr(core_session, "verify_session", session)
@@ -66,10 +72,17 @@ def account(tmp_path, monkeypatch):
         user = asyncio.run(mature_auth.resolve_user(request))
         assert session.call_args.kwargs["check_database"] is True
         get_user.assert_awaited_with("fixture-core-id")
-        verified.assert_awaited_with(recipe_id)
+        verified.assert_awaited_with(recipe_id, email=get_user.return_value.login_methods[0].email.strip().lower())
         assert request.state.account_session is container
         assert request.state.account_identified_user_id
         return user
+
+    def resolve_missing_core_email():
+        request = Request({"type": "http", "path": "/api/me", "headers": [], "method": "GET"})
+        verified.reset_mock()
+        assert asyncio.run(mature_auth.resolve_user(request)) is None
+        verified.assert_not_awaited()
+        assert getattr(request.state, "account_identified_user_id", None) is None
 
     def insert(email="member@example.invalid", auth_id="fixture-core-id", email_verified=1):
         with sqlite3.connect(path) as db:
@@ -89,8 +102,9 @@ def account(tmp_path, monkeypatch):
         before_write = callback
 
     return SimpleNamespace(
-        path=path, resolve=resolve, insert=insert, bonus_entries=bonus_entries,
+        path=path, resolve=resolve, insert=insert, bonus_entries=bonus_entries, core_user=core_user,
         observed=observed, verified=verified, get_user=get_user, set_race=set_race,
+        resolve_missing_core_email=resolve_missing_core_email,
     )
 
 
@@ -141,12 +155,18 @@ def test_verified_state_and_email_are_written_and_bonus_is_idempotent(account):
         old_id, "member@example.invalid", 1, 300,
     )
 
-    account.get_user.return_value = SimpleNamespace(emails=["  Changed@EXAMPLE.INVALID  "])
+    account.get_user.return_value = account.core_user("  Changed@EXAMPLE.INVALID  ")
     assert account.resolve()["email"] == "changed@example.invalid"
-    account.get_user.return_value = SimpleNamespace(emails=[])
+    account.get_user.return_value = account.core_user("changed@example.invalid", advertised_emails=[])
     account.observed.clear()
     assert account.resolve()["email"] == "changed@example.invalid"
     assert writes(account.observed) == []
+    account.get_user.return_value = account.core_user(None, advertised_emails=[])
+    account.observed.clear()
+    account.resolve_missing_core_email()
+    assert writes(account.observed) == []
+    with sqlite3.connect(account.path) as db:
+        assert db.execute("SELECT email FROM users WHERE id=?", (old_id,)).fetchone() == ("changed@example.invalid",)
     assert account.bonus_entries() == [(old_id, 300, f"signup_bonus:{old_id}")]
 
 

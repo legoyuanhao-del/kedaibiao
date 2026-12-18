@@ -68,11 +68,12 @@ def void(batch_id, code_id=None):
     return {'voided':changed}
 
 def redeem(code, user_id, address, now=None):
-    now=time.time() if now is None else now;key=secret();plain=normalize(code)
+    key=secret();plain=normalize(code)
     subjects=[('user',hashed(key,'user',str(user_id))),('ip',hashed(key,'ip',address))]
     error=None;result=None
     with get_db() as db:
         db.execute('BEGIN IMMEDIATE')
+        now=time.time() if now is None else now
         # Old expired lock counters are disposable, unlike redeemed card/ledger records.
         db.execute('DELETE FROM redemption_failures WHERE window_start<? AND locked_until<?',(now-86400,now))
         rows=[db.execute('SELECT * FROM redemption_failures WHERE dimension=? AND subject_hash=?',s).fetchone() for s in subjects]

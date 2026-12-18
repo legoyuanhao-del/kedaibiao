@@ -139,15 +139,18 @@ def run(case):
             calls.append((kw.get('task'),prompt))
             if prompt=='M3-STAGE1':return json.dumps(dict(knowledge_status='knowledge',node_id=root,analysis_type_id='science_explanation',content_features=[],confidence=.99,reason='合成分类',taxonomy_gap=None,type_gap=None)),provider
             if prompt=='M3-STAGE2':return json.dumps(dict(chosen_node_id=node,gap=None,reason='内容簇',confidence=.99)),provider
-            if 'Pass2' in prompt:return json.dumps({'主题':'主题','视频结构':'顺序','逻辑来源':'字幕','核心论点':'论点'},ensure_ascii=False),provider
+            if kw.get('task')=='formal_summary':
+                assert '任务三，基于同一材料写速览' in prompt
+                return json.dumps({
+                    'board':[{'title':'说清机制','lines':['说明条件和例子的边界'],'refs':[1]}],
+                    'theme':'主题','timeline':[{'label':'顺序','ref':1}],
+                    'logic':'字幕','claims':[{'claim':'论点','section':1}],
+                },ensure_ascii=False),provider
             return '完整的正式全文内容。'*30,provider
         shared.chat_completion=a.chat_completion=model
         a._prescreen_non_knowledge=lambda *args,**kw: asyncio.sleep(0,result={'non_knowledge':False})
         a.classifier_v2.build_classifier_prompt_stage1=lambda *args,**kw:{'final_prompt':'M3-STAGE1'}
         a.classifier_v2.build_classifier_prompt_stage2=lambda *args,**kw:{'final_prompt':'M3-STAGE2','candidate_node_ids':[node]}
-        shared.get_system_prompt=lambda key:'{title} {creator} {description} {transcript}'
-        from app.services import prompts
-        prompts.build_summary_field_extract_prompt=lambda text:'Pass2 '+text
         shared._check_and_supplement=lambda *args,**kw:asyncio.sleep(0,result=(args[0],{'supplemented':False,'reason':'no changes'}))
         shared.planned_provider=lambda *args:('synthetic','synthetic')
         shared._structuring_retry_models=lambda:[None]
@@ -174,7 +177,7 @@ def run(case):
                     comps=[{'component_id':'mechanism','schema_version':'1.0','type':'insight_card','title':'证据边界','items':[{'statement':'证据只能支持当前结论'}],'anchor':{'quote':'这是依据字幕写出的完整解释','nearby_heading':'一、机制'},'source_refs':[]}]
                 return ('not JSON' if mode['kind']=='structure-fail' else json.dumps({'components':comps,'inline_quotes':[],'candidate_decisions':[]})),provider
             return await orig_model(prompt,**kw)
-        shared.chat_completion=a.chat_completion=tagged
+        shared.chat_completion=a.chat_completion=shared.reading_qwen_completion=tagged
         def refused():
             return shared.LLMSafetyEmpty('DO-NOT-PERSIST upstream diagnostic', provider='mimo', model='mimo-v2.6-flash')
         def start(key,page=None):

@@ -7,9 +7,15 @@ generate_sub_category_prototype。另含自动子类目分类/预筛/元模板�
 """
 from __future__ import annotations
 
+import hmac
+import re
+import time
+from fastapi import Response
+
 from ..shared import *
 from app.core.config import CONFIG_DIR
 from app.services import classifier_v2, classification_v2, llm, llm_meter, prompt_modules
+from app.services.account_identity import identity_verified
 from app.services.jobs import job_creation_response, register_handler
 from app.services.prompts import SUB_CATEGORY_HINTS, build_meta_analysis_prompt, build_subcategory_classify_prompt, build_summary_field_extract_prompt, build_non_knowledge_blurb_prompt
 from ..routes_video import _reanalyze_video_sync
@@ -1875,6 +1881,34 @@ _CHAIN_KINDS = {_CHAIN_STANDARDIZE_KIND, _CHAIN_TYPED_KIND}
 _CHAIN_STEP_NAMES = ("formal_summary", "classification", "typed_analysis", "components")
 _CHAIN_STAGE_TO_STEP = {"chain_formal_summary": "formal_summary", "chain_classification": "classification",
                         "chain_typed_analysis": "typed_analysis", "chain_components": "components"}
+_CHAIN_FAILURE_STAGE_TO_STEP = {
+    **_CHAIN_STAGE_TO_STEP,
+    "formal_summary": "formal_summary",
+    "probe": "formal_summary",
+    "writing": "typed_analysis",
+    "structuring": "components",
+}
+_CHAIN_UNFINISHED = {"failed", "partial", "cancelled"}
+_CHAIN_TERMINAL_LABELS = {"partial": "部分完成", "failed": "处理未完成", "cancelled": "已取消"}
+_CHAIN_FAILURE_REASONS = {
+    "reading_board_incomplete": "生成的内容不完整，没能保存。请稍后重试。",
+    "reading_board_invalid": "生成的速览与逻辑板书格式有误，请稍后重试。",
+    "source_missing": "缺少有效字幕，请检查本集字幕后重试。",
+    "source_mismatch": "本集字幕校验未通过，请核对分集和字幕。",
+    "source_pending": "本集仍待确认合并方式，确认后才能分析。",
+    "non_knowledge": "本集已归为非知识类，无需继续分析。",
+    "classification_pending": "内容分类还需要进一步确认。",
+    "classification_invalid": "未能确认合适的内容分类，请稍后重试。",
+    "summary_missing": "没有生成可用的全文梳理，请稍后重试。",
+    "analysis_missing": "没有生成可用的专题正文，请稍后重试。",
+    "components_incomplete": "专题组件未能完整生成，请稍后重试。",
+    "content_restricted": "内容安全限制使这一步无法继续。",
+    "model_unavailable": "生成服务暂时无法完成请求，请稍后重试。",
+    "timed_out": "处理超时，请稍后重试。",
+    "interrupted": "后台处理多次中断，请稍后重试。",
+    "cancelled": "本次处理已取消。若仍需分析，可重新发起。",
+    "unknown": "暂不能确定具体原因，请稍后重试。",
+}
 
 
 def _chain_step(status: str, **detail: Any) -> dict[str, Any]:
@@ -1955,12 +1989,12 @@ def _chain_db_snapshot(video_id: int) -> dict[str, Any]:
             if raw_status == "completed":
                 steps["components"] = _chain_step("completed", count=component_count)
             elif raw_status == "partial":
-                steps["components"] = _chain_step("partial", count=component_count, warnings=structure.get("warnings") or [])
+                steps["components"] = _chain_step("partial", count=component_count)
             elif raw_status == "failed":
-                steps["components"] = _chain_step("failed", count=component_count, warnings=structure.get("warnings") or [])
+                steps["components"] = _chain_step("failed", count=component_count)
             elif raw_status:
                 # 未知持久化值绝不乐观折算为完成，保守显示部分完成供人工处理。
-                steps["components"] = _chain_step("partial", count=component_count, reason=f"unknown_structure_status:{raw_status}")
+                steps["components"] = _chain_step("partial", count=component_count, reason="unknown_structure_status")
 
     return {
         "video_id": video_id,
@@ -2011,14 +2045,111 @@ def _billing_segments_for_chain(kind: str, standard_complete: bool) -> list[str]
     return ["B"] if standard_complete else ["A", "B"]
 
 
+def _saved_chain_result(job: dict) -> dict:
+    try:
+        saved = job.get("result") or json.loads(job.get("result_json") or "{}")
+    except (ValueError, TypeError):
+        return {}
+    return saved if isinstance(saved, dict) else {}
+
+
+def _failed_chain_step(job: dict) -> str | None:
+    if job.get("status") not in _CHAIN_UNFINISHED:
+        return None
+    if _chain_failure_code(job) in {"reading_board_invalid", "reading_board_incomplete"}:
+        return "formal_summary"
+    saved = _saved_chain_result(job)
+    chain = saved.get("chain")
+    steps = chain.get("steps") if isinstance(chain, dict) else None
+    if isinstance(steps, dict):
+        for name in _CHAIN_STEP_NAMES:
+            step = steps.get(name)
+            if isinstance(step, dict) and step.get("status") in ("failed", "invalid"):
+                return name
+    stage = saved.get("failure_stage") or job.get("stage")
+    if isinstance(stage, str) and stage in _CHAIN_FAILURE_STAGE_TO_STEP:
+        return _CHAIN_FAILURE_STAGE_TO_STEP[stage]
+    if job.get("stage") == "classification_pending":
+        return "classification"
+    if isinstance(steps, dict):
+        components = steps.get("components")
+        if isinstance(components, dict) and components.get("status") == "partial":
+            return "components"
+    return None
+
+
+def _chain_failure_code(job: dict) -> str | None:
+    if job.get("status") not in _CHAIN_UNFINISHED:
+        return None
+    if job.get("status") == "cancelled":
+        return "cancelled"
+    if job.get("stage") == "classification_pending":
+        return "classification_pending"
+    if job.get("stage_label") == "任务多次重试失败":
+        return "interrupted"
+
+    error = str(job.get("error") or "")
+    # HTTPException 写入 jobs.error 时会带状态码。只匹配现役已知措辞，
+    # 返回固定文案，完全不透出报错后面附带的模型输出、地址或凭据。
+    prefix, sep, detail = error.partition(": ")
+    if sep and prefix in {"400", "404", "409", "429", "500", "502", "503", "504"}:
+        error = detail
+    if error.startswith("速览与逻辑板书未通过校验："):
+        if error.startswith("速览与逻辑板书未通过校验：Unterminated string"):
+            return "reading_board_incomplete"
+        return "reading_board_invalid"
+    if error.startswith("这是待合并原料：") or error == "raw_material":
+        return "source_pending"
+    if error.startswith(("模型请求失败：", "阶段2模型调用失败，停止分类：")):
+        return "model_unavailable"
+    if error.startswith(("阶段2结果损坏", "build_classifier_prompt_stage1: ")):
+        return "classification_invalid"
+    known = {
+        "缺少有效字幕，不能发起全文梳理与分类": "source_missing",
+        "字幕校验未通过，不能发起全文梳理与分类": "source_mismatch",
+        "该视频已判为非知识类，不分析。": "non_knowledge",
+        "分类未完成": "classification_invalid",
+        "分类失败": "classification_invalid",
+        "缺少有效的专题分类和分析类型": "classification_invalid",
+        "全文梳理尚未形成有效正文": "summary_missing",
+        "全文梳理缺少正文，不能落库": "summary_missing",
+        "未形成正式类型化分析": "analysis_missing",
+        "专题写作返回空正文，拒绝发布和收费": "analysis_missing",
+        "专题写作缺少正文，拒绝发布和收费": "analysis_missing",
+        "专题写作只有总标题，缺少正文": "analysis_missing",
+        "组件结构化失败，正文已保留": "components_incomplete",
+        "组件结构化失败": "components_incomplete",
+        "组件结构化不完整（partial）": "components_incomplete",
+        safety_refusal.REASON: "content_restricted",
+        "TimeoutError": "timed_out",
+        "ReadTimeout": "timed_out",
+        "ConnectTimeout": "timed_out",
+    }
+    if error in known:
+        return known[error]
+    saved = _saved_chain_result(job)
+    chain = saved.get("chain")
+    steps = chain.get("steps") if isinstance(chain, dict) else None
+    components = steps.get("components") if isinstance(steps, dict) else None
+    if isinstance(components, dict) and components.get("status") == "partial":
+        return "components_incomplete"
+    return "unknown"
+
+
+def _chain_failure_fields(job: dict) -> dict[str, str | None]:
+    code = _chain_failure_code(job)
+    return {"failure_code": code, "failure_reason": _CHAIN_FAILURE_REASONS[code] if code else None}
+
+
 def _chain_public_state(video_id: int, scope: str, job: dict[str, Any] | None = None) -> dict[str, Any]:
     """为 API/job result 输出无内部文章正文的四步状态。"""
     snapshot = _chain_db_snapshot(video_id)
     steps = snapshot["steps"]
-    if job and str(job.get("status") or "") in ("failed", "partial", "cancelled"):
-        step = _CHAIN_STAGE_TO_STEP.get(str(job.get("stage") or ""))
+    failure = _chain_failure_fields(job) if job else {}
+    if job and job.get("status") in _CHAIN_UNFINISHED:
+        step = _failed_chain_step(job)
         if step and steps[step]["status"] != "completed":
-            steps[step] = _chain_step("failed", error=str(job.get("error") or "生成未完成"))
+            steps[step] = _chain_step("failed", error=failure["failure_reason"])
     if job and str(job.get("status") or "") in ("queued", "running"):
         job_status = str(job.get("status"))
         active_step = _CHAIN_STAGE_TO_STEP.get(str(job.get("stage") or ""))
@@ -2038,14 +2169,22 @@ def _chain_public_state(video_id: int, scope: str, job: dict[str, Any] | None = 
         "steps": steps,
     }
     if job:
+        # 只申请 B 时，全文与分类是已有内容。用申请时的分项判断，重开页面也不会误标本次新生成的 A。
+        reused_summary = False
+        if job.get("kind") == _CHAIN_TYPED_KIND and job.get("id"):
+            with get_db() as db:
+                holds = db.execute("SELECT segment FROM ledger_holds WHERE job_id=?", (job["id"],))
+                reused_summary = {row["segment"] for row in holds} == {"B"}
         result["job"] = {
+            "reused_summary": reused_summary,
             "id": job.get("id"),
             "kind": job.get("kind"),
             "status": job.get("status"),
             "stage": job.get("stage"),
-            "stage_label": job.get("stage_label"),
+            "stage_label": _CHAIN_TERMINAL_LABELS.get(job.get("status"), job.get("stage_label")),
             "progress": job.get("progress"),
-            "error": job.get("error"),
+            "error": failure["failure_reason"],
+            **failure,
         }
     return result
 
@@ -2272,9 +2411,10 @@ def _analysis_quote(video_id: int, scope: str) -> dict[str, Any]:
     )
     from app.services.credit_ledger import LedgerError, price_quote, stored_subtitle_chars
     with get_db() as db:
-        account = db.execute("SELECT credits, email_verified, banned FROM users WHERE id=?", (user.get("id"),)).fetchone() if user.get("id") else None
+        account = db.execute("SELECT credits, email_verified, phone_masked, banned FROM users WHERE id=?", (user.get("id"),)).fetchone() if user.get("id") else None
         subtitle_chars = stored_subtitle_chars(db, video_id)
-    balance = int((account or {}).get("credits") or 0)
+        from app.services.credit_ledger import available_credits
+        balance = available_credits(db, user["id"]) if account else 0
     configured, quotes, reason = True, [], ""
     try:
         quotes = [price_quote(segment, video.get("duration"), subtitle_chars=subtitle_chars) for segment in missing
@@ -2294,11 +2434,11 @@ def _analysis_quote(video_id: int, scope: str) -> dict[str, Any]:
         reason = "请先登录"
     elif account.get("banned"):
         reason = "账号已封禁"
-    elif not account.get("email_verified"):
+    elif not identity_verified(account):
         reason = "请先验证邮箱"
     elif configured and balance < required:
         reason = "积分不足"
-    can_apply = bool(missing and configured and account and account.get("email_verified") and not account.get("banned") and balance >= required and not active and not snapshot["non_knowledge"] and not blocked_by_refusal)
+    can_apply = bool(missing and configured and identity_verified(account) and not account.get("banned") and balance >= required and not active and not snapshot["non_knowledge"] and not blocked_by_refusal)
     quote_key = hashlib.sha256(json.dumps({"video_id": video_id, "scope": "standardize" if scope == "standardize" else "typed", "missing": missing, "segments": quotes}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     return {"quote_key": quote_key, "video_id": video_id, "page_number": video.get("page_number"), "scope": scope,
             "configured": configured, "pricing_version": quotes[0]["pricing_version"] if quotes else None,
@@ -2312,7 +2452,9 @@ def get_analysis_chain_quote(video_key: str, scope: str = "typed", page_number: 
     return _analysis_quote(_resolve_chain_video_id(video_key, page_number), scope)
 
 
-def _enqueue_analysis_chain(video_key: str, kind: str, page_number: int | None = None, confirmed_quote_key: str | None = None) -> dict[str, Any]:
+def _enqueue_analysis_chain(video_key: str, kind: str, page_number: int | None = None,
+                            confirmed_quote_key: str | None = None, *,
+                            panel_guard: tuple[int, str | None] | None = None) -> dict[str, Any]:
     user = _current_user()
     if not user.get("id"):
         raise HTTPException(401, "所有分析申请必须登录")
@@ -2334,7 +2476,8 @@ def _enqueue_analysis_chain(video_key: str, kind: str, page_number: int | None =
     try:
         job_id = create_job(kind, target_bvid=_analysis_job_target(video), user_id=user["id"],
             params={"video_id": video_id, "page_number": video.get("page_number")},
-            billing_segments=[item["segment"] for item in quote["segments"]], billing_duration_seconds=duration, billing_price_snapshots=quote["segments"])
+            billing_segments=[item["segment"] for item in quote["segments"]], billing_duration_seconds=duration, billing_price_snapshots=quote["segments"],
+            **({"panel_guard": panel_guard} if panel_guard is not None else {}))
     except Exception as exc:
         from app.services.credit_ledger import LedgerError
         if isinstance(exc, LedgerError):
@@ -2395,24 +2538,109 @@ async def _job_analysis_chain_typed(job_id: str, params: dict[str, Any]) -> dict
 
 @router.get("/videos/{video_key}/analysis-chain")
 def get_analysis_chain_status(video_key: str, page_number: int | None = None) -> dict[str, Any]:
-    """给 C2 轮询的四步状态契约；优先显示最新本链 job 的结果快照。"""
     video_id = _resolve_chain_video_id(video_key, page_number)
-    _analysis_quote(video_id, "typed")  # 与申请共用内容可见性和分P门禁
+    _analysis_quote(video_id, "typed")
+    return _reader_chain_state(video_id)
+
+
+def _reader_chain_state(video_id: int, job_id: str | None = None, *, panel: bool = False) -> dict:
+    from app.services.extension_authorizations import utc_iso
+    from app.services.jobs import last_chain_id
+    user_id = _current_user().get("id")
     with get_db() as db:
-        video = db.execute("SELECT id, bvid, page_number, source_type FROM videos WHERE id=?", (video_id,)).fetchone()
-        if not video:
-            raise HTTPException(status_code=404, detail="video not found")
-        target = _analysis_job_target(video)
-        latest = db.execute(
-            """
-            SELECT * FROM jobs
-            WHERE target_bvid=? AND kind IN (?, ?)
-            ORDER BY created_at DESC, id DESC LIMIT 1
-            """,
-            (target, _CHAIN_STANDARDIZE_KIND, _CHAIN_TYPED_KIND),
-        ).fetchone()
-    scope = "typed"
-    return _chain_public_state(video_id, scope, latest)
+        target = _analysis_job_target(db.execute("SELECT * FROM videos WHERE id=?", (video_id,)).fetchone())
+        wanted = job_id or last_chain_id(db, target)
+        job = db.execute("""SELECT id,kind,user_id,status,stage,stage_label,progress,error,created_at,result_json
+            FROM jobs WHERE id=? AND target_bvid=? AND kind IN (?,?)""",
+            (wanted, target, _CHAIN_STANDARDIZE_KIND, _CHAIN_TYPED_KIND)).fetchone() if wanted else None
+        if job_id and not job:
+            raise HTTPException(404, "未找到本集分析")
+        mine = bool(job and user_id and job.get("user_id") == user_id)
+        released = None
+        if mine and job["status"] in ("failed", "partial", "cancelled", "succeeded"):
+            released = db.execute("""SELECT sum(released_amount) AS total FROM ledger_holds
+                WHERE job_id=? AND user_id=? AND status IN ('released','settled')""", (job["id"],user_id)).fetchone()["total"]
+    scope = "standardize" if panel and job and job["kind"] == _CHAIN_STANDARDIZE_KIND else "typed"
+    state = _chain_public_state(video_id, scope, job)
+    if job:
+        current = state["job"]
+        current.update(is_mine=mine, failed_step=_failed_chain_step(job), created_at=utc_iso(job["created_at"]))
+        if released is not None:
+            current["released_credits"] = released
+        if panel:
+            current.pop("error", None)
+            current.pop("stage_label", None)
+    if panel:
+        state["steps"] = {k: {"status": v["status"]} for k, v in state["steps"].items()}
+    return state
+
+
+def _panel_grant():
+    from app.services.extension_authorizations import PANEL_SCOPE
+    grant = _extension_authorization_grant()
+    if not grant or PANEL_SCOPE not in (_extension_authorization_scopes() or ()):
+        raise HTTPException(403, "请在个人中心允许插件确认积分分析")
+    return grant
+
+
+def _panel_offer(video_key: str, page_number: int, scope: str, issued: int) -> tuple[dict, str, tuple]:
+    """只用当前插件连接的身份。报价绑定分集、授权、实际缺项、价格和最近一次任务。"""
+    from app.services.jobs import last_chain_id
+    grant = _panel_grant()
+    if page_number < 1 or scope not in ("standardize", "typed"):
+        raise HTTPException(400, "请核对分集与分析范围")
+    video_id = _resolve_chain_video_id(video_key, page_number)
+    offer = _analysis_quote(video_id, scope)
+    with get_db() as db:
+        video = db.execute("SELECT * FROM videos WHERE id=?", (video_id,)).fetchone()
+        previous = last_chain_id(db, _analysis_job_target(video))
+    guard = (grant["extension_grant_id"], previous)
+    base_key = offer["quote_key"]
+    binding = json.dumps([issued, grant["id"], guard, video_key, page_number, base_key], separators=(",", ":"))
+    digest = hashlib.sha256(binding.encode()).hexdigest()
+    offer.update(quote_key=f"{issued}.{digest}", previous_job_id=previous,
+                 non_knowledge=_is_non_knowledge_video(video_id),
+                 account_label=grant.get("nickname") or grant.get("phone_masked") or grant.get("username") or "已连接账号")
+    return offer, base_key, guard
+
+
+@router.get("/videos/{video_key}/panel-analysis/quote")
+def panel_analysis_quote(video_key: str, page_number: int, response: Response, scope: str = "standardize"):
+    response.headers["Cache-Control"] = "no-store"
+    return _panel_offer(video_key, page_number, scope, int(time.time()))[0]
+
+
+@router.get("/videos/{video_key}/panel-analysis/status")
+def panel_analysis_status(video_key: str, page_number: int, response: Response, job_id: str | None = None):
+    response.headers["Cache-Control"] = "no-store"
+    _panel_grant()
+    video_id = _resolve_chain_video_id(video_key, page_number)
+    _analysis_quote(video_id, "typed")
+    return _reader_chain_state(video_id, job_id, panel=True)
+
+
+@router.post("/videos/{video_key}/panel-analysis/confirm")
+def panel_analysis_confirm(video_key: str, page_number: int, payload: dict[str, Any]):
+    _panel_grant()
+    token = payload.get("quote_key")
+    scope = payload.get("scope")
+    if (set(payload) != {"scope", "quote_key"} or not isinstance(token, str)
+            or not re.fullmatch(r"[0-9]{10}\.[a-f0-9]{64}", token)):
+        raise HTTPException(409, "请先查看并确认报价")
+    issued = int(token[:10])
+    if not 0 <= int(time.time()) - issued <= 300:
+        raise HTTPException(409, "报价已过期，请重新确认")
+    offer, original, guard = _panel_offer(video_key, page_number, scope, issued)
+    if not hmac.compare_digest(offer["quote_key"], token):
+        raise HTTPException(409, "报价或任务已变化，请重新确认")
+    if not offer["can_apply"] or offer["non_knowledge"]:
+        raise HTTPException(409, offer["reason"] or "当前不能申请")
+    kind = _CHAIN_STANDARDIZE_KIND if scope == "standardize" else _CHAIN_TYPED_KIND
+    result = _enqueue_analysis_chain(video_key, kind, page_number, original, panel_guard=guard)
+    # 只给插件显示进度所需字段，不转交网站任务凭据或内部日志。
+    return {"job_id": result.get("job_id"), "status": result["status"],
+            "chain": _reader_chain_state(offer["video_id"], result.get("job_id"), panel=True)}
+
 
 @router.post("/videos/{video_key}/restructure-async")
 async def restructure_video_async(video_key: str, analysis_id: int | None = None) -> dict[str, Any]:

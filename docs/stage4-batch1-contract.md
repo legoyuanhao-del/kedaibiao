@@ -10,7 +10,7 @@
 - `GET/POST /api/admin/redemption/batches`：批次列表/生成；单次 1–500 张。
 - `GET /api/admin/redemption/batches/{batch_id}`：仅掩码及核销状态。
 - `POST /api/admin/redemption/batches/{batch_id}/void` 和 `POST /api/admin/redemption/batches/{batch_id}/codes/{code_id}/void`：整批/单张作废未核销卡密。
-- `POST /api/me/redemption`：`{code}`，正常已验证用户核销；沿用公众账号开关及 M0 登录门禁。账号页成功后刷新余额、流水。卡密不存在、已用、作废或过期用同一错误提示。
+- `POST /api/me/redemption` 接收 `{code, expected_user_id?}`，正常已验证用户核销。新版网页附上当前账号编号，若会话已在其他页面切换则拒绝核销。收款账号始终取自服务端会话。沿用公众账号开关及 M0 登录门禁。账号页成功后刷新余额、流水。卡密不存在、已用、作废或过期用同一错误提示。
 - `GET/PUT /api/admin/creator-blocks/{mid}`：查询/修改申诉状态。输入 `status: pending_hidden | blocked | withdrawn`、`reason`、`evidence_note`。仅按数字 mid，改昵称不绕过。后台可核对原作者和收录篇数、查看审计。
 - `/api/videos/by-bvid/{bvid}/status`：屏蔽时返回 `creator_blocked: true`；可带 `mid` 判断尚未收录的当前作者。公开详情隐藏返回 404 + `CREATOR_BLOCKED`，收录/分析/动画写入返回 403 + 同代码。插件缓存这一明确拒绝，不回退 B 站、不自动重试。换视频/身份或刷新页面后重新核验。
 

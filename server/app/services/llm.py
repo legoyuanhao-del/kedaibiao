@@ -36,6 +36,10 @@ class LLMContextLengthError(LLMError):
     """端点明确拒绝输入长度，允许使用同一材料的更小分块。"""
 
 
+class LLMOutputLengthError(LLMError):
+    """供应商明确表示输出因长度限制而提前结束。"""
+
+
 class LLMSafetyEmpty(LLMError):
     """一次终止生成的明确内容安全拒答，可携带供应商标识。"""
 
@@ -514,6 +518,7 @@ async def _chat_completion_with_provider(
         m_detail: str | None = None
         m_output = ""
         m_usage: dict[str, Any] | None = None
+        output_length_reached = False
         m_ts_start = ""
         m_t0 = 0.0
         inflight_at_start: int | None = None
@@ -601,25 +606,32 @@ async def _chat_completion_with_provider(
                                 delta = choice.get("delta") or {}
                             except (KeyError, IndexError, TypeError):
                                 continue
-                            if choice.get("finish_reason") == "content_filter" or delta.get("refusal"):
+                            finish_reason = choice.get("finish_reason")
+                            if finish_reason == "content_filter" or delta.get("refusal"):
                                 m_kind = "safety"
                                 m_detail = "流式响应触发内容安全限制"
                                 raise LLMSafetyEmpty(m_detail, provider=provider.name, model=provider.model)
+                            if finish_reason == "length":
+                                output_length_reached = True
                             piece = delta.get("content")
                             if piece:
                                 content_parts.append(piece)
 
                 m_output = "".join(content_parts).strip()
+                if _is_content_safety_rejection(m_output):
+                    m_kind = "safety"
+                    m_detail = "正文显示内容风控拒答"
+                    raise LLMSafetyEmpty(f"模型 {provider.name} / {provider.model} 因内容风控拒答", provider=provider.name, model=provider.model)
+                if output_length_reached and task == "formal_summary" and json_object:
+                    m_kind = "output_length"
+                    m_detail = "finish_reason=length"
+                    raise LLMOutputLengthError("模型返回的速览与板书 JSON 达到输出长度限制")
                 if not m_output:
                     m_kind = "empty"
                     m_detail = f"模型 {provider.name} / {provider.model} 返回为空"
                     raise LLMEmptyError(
                         f"模型 {provider.name} / {provider.model} 返回为空（可能被截断或只返回了思考过程），请重试或更换模型。"
                     )
-                if _is_content_safety_rejection(m_output):
-                    m_kind = "safety"
-                    m_detail = "正文显示内容风控拒答"
-                    raise LLMSafetyEmpty(f"模型 {provider.name} / {provider.model} 因内容风控拒答", provider=provider.name, model=provider.model)
                 m_status = "ok"
                 return "ok"
         except asyncio.CancelledError:
@@ -702,6 +714,21 @@ async def classification_second_opinion(
             _chat_completion_with_provider(prompt, "classification", provider, 0, thinking=False),
             timeout=45,
         )
+
+
+async def reading_qwen_completion(
+    prompt: str, task: str, temperature: float = 0.2,
+) -> tuple[str, LLMProvider]:
+    """正式速览、板书和项目分段共用通义的轻量路由。"""
+    provider = _correction_provider.get()
+    if provider is None and get_llm_override() is not None:
+        provider = resolve_provider(task)
+    if provider is None:
+        config = load_official_llm_config(extra_provider="qwen")
+        provider = _build_provider_from_config("qwen", VENDOR_WHITELIST["qwen"]["models"][0], config)
+    if provider is None:
+        raise LLMError("通义千问缺少有效的服务地址、模型或平台 API Key。")
+    return await _chat_completion_with_provider(prompt, task, provider, temperature, thinking=False)
 
 
 async def chat_completion(prompt: str, task: str, temperature: float = 0.2, model: str | None = None) -> tuple[str, LLMProvider]:

@@ -29,13 +29,15 @@ ENV HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy= \
 COPY server /workspace/server
 COPY --from=web-build /workspace/web/dist /workspace/web/dist
 # C1：应用级 SMTP 使用 aiosmtplib。基础镜像提供 Python 运行依赖，
-# 必须显式安装；只装这一包，避免 pip 重装覆盖已验证的 fastapi/supertokens 版本。
+# 显式安装两个投递组件，避免重装整套应用依赖。
 COPY requirements.txt /tmp/requirements.txt
 RUN set -e; \
     pkg="$(grep -E '^aiosmtplib==' /tmp/requirements.txt | tr -d ' \r')"; \
     test -n "$pkg"; \
-    python -m pip install --no-cache-dir "$pkg"; \
-    python -c "import aiosmtplib; print('aiosmtplib', aiosmtplib.__version__)"
+    sms="$(grep -E '^alibabacloud-dypnsapi20170525==' /tmp/requirements.txt | tr -d ' \r')"; \
+    test -n "$sms"; \
+    python -m pip install --no-cache-dir "$pkg" "$sms"; \
+    python -c "import aiosmtplib; from alibabacloud_dypnsapi20170525.client import Client"
 ENV PYTHONPATH=/workspace/server
 EXPOSE 8765
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8765", "--log-level", "info"]

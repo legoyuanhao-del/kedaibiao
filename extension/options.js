@@ -1,7 +1,6 @@
 const FIXED_SERVER_URL = KDB_SITE;
 const PANEL_DEFAULT_MODE_KEY = "panelDefaultMode";
 const DEFAULT_PANEL_MODE = "expanded";
-const authorizationCodeInput = document.querySelector("#serverAuthorizationCode");
 const loginStateEl = document.querySelector("#loginState");
 const loggedInView = document.querySelector("#loggedInView");
 const loginFormView = document.querySelector("#loginFormView");
@@ -56,19 +55,16 @@ chrome.storage.local.get({ serverToken: "", serverTokenExpiresAt: 0, serverRecon
     chrome.runtime.sendMessage({ type: "SERVER_AUTH_STATE" }).catch(() => {});
     items.serverToken = "";
   }
-  // 授权码只存在本次粘贴，重新打开设置页必须为空。
-  authorizationCodeInput.value = "";
   showLoginState(items);
 });
 
-document.querySelector("#loginSave").textContent = "连接并保存";
 document.querySelector("#logout").textContent = "断开连接";
-authorizationCodeInput.placeholder = "粘贴网站领取的连接码";
 const beginConnect = document.querySelector("#beginConnect");
 beginConnect.addEventListener("click", async () => {
   try {
     const reply = await chrome.runtime.sendMessage({ type: "SERVER_AUTH_BEGIN_WEB_CONNECT" });
     if (!reply?.ok) throw new Error(reply?.error || "无法打开网站");
+    if (!hasCurrentConnection(await readCurrentConnection())) accountStatusEl.textContent = "请在打开的网站页面确认连接。";
   } catch (error) { accountStatusEl.textContent = error.message; }
 });
 
@@ -169,28 +165,12 @@ chrome.storage.onChanged?.addListener(async (changes, area) => {
   if (area !== "local") return;
   if (Object.keys(PANEL_SETTINGS).some(key => changes[key])) await refreshPreferences();
   if (changes.panelDefaultMode) showPanelDefaultMode(changes.panelDefaultMode.newValue);
-  if (Object.keys(changes).some(key => key.startsWith("serverToken") || key === "serverReconnectRequired")) showLoginState(await readCurrentConnection());
-});
-
-document.querySelector("#loginSave").addEventListener("click", async () => {
-  if (publicAccountsEnabled !== true) { accountStatusEl.textContent = "请先确认账号功能已开放。"; return; }
-  const authorizationCode = authorizationCodeInput.value.trim();
-  if (!authorizationCode) { accountStatusEl.textContent = "请粘贴网站领取的插件连接码。"; return; }
-  const action = ++connectionActionSequence;
-  accountStatusEl.textContent = "正在验证连接码...";
-  try {
-    const response = await chrome.runtime.sendMessage({ type: "SERVER_AUTH_LOGIN", authorizationCode });
+  if (Object.keys(changes).some(key => key.startsWith("serverToken") || key === "serverAuthorizationKind" || key === "serverReconnectRequired")) {
     const current = await readCurrentConnection();
-    if (action !== connectionActionSequence) return;
     showLoginState(current);
-    if (!response?.ok || !response.data?.token) throw new Error(response?.error || "连接失败");
-    authorizationCodeInput.value = "";
-    // 回执仅描述那次操作；其它页面可能已经换码或断开，以当前存储为准。
-    accountStatusEl.textContent = hasCurrentConnection(current) && current.serverToken === response.data.token
-      ? "连接成功，到期时间以网站为准。"
-      : "连接状态已由其他操作更新，请以当前连接状态为准。";
-  } catch (error) {
-    if (action === connectionActionSequence) accountStatusEl.textContent = `连接失败：${error.message || ""}`;
+    if (changes.serverToken?.newValue && current.serverToken === changes.serverToken.newValue && hasCurrentConnection(current)) {
+      accountStatusEl.textContent = "插件已连接。";
+    }
   }
 });
 
@@ -204,11 +184,10 @@ document.querySelector("#logout").addEventListener("click", async () => {
   }
   const current = await readCurrentConnection();
   if (action !== connectionActionSequence) return;
-  authorizationCodeInput.value = "";
   showLoginState(current);
   if (hasCurrentConnection(current)) {
     accountStatusEl.textContent = response?.data?.warning
-      ? "当前插件仍有有效连接；原连接码的服务器撤销未确认，可到网页核对。"
+      ? "当前插件仍有有效连接；原授权的服务器撤销未确认，可到网页核对。"
       : "当前插件仍有有效连接，请以当前连接状态为准。";
     return;
   }
@@ -250,8 +229,6 @@ async function refreshPublicStatus() {
     accountStatusEl.textContent = publicAccountsEnabled ? "" : "账号暂未开放，收录与留言仍可使用。";
   } catch (_error) { if (sequence !== publicStatusSequence) return; publicAccountsEnabled = null; accountStatusEl.textContent = "暂未取得账号状态，请稍后再试；留言可独立发送。"; }
   document.querySelector("#connectionFields").disabled = false;
-  document.querySelector("#loginSave").disabled = publicAccountsEnabled !== true;
-  authorizationCodeInput.disabled = publicAccountsEnabled !== true;
   beginConnect.disabled = publicAccountsEnabled !== true;
   document.querySelector("#connectionRegion").dataset.closed = String(publicAccountsEnabled === false);
   showLoginState(await readCurrentConnection());

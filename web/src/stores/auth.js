@@ -14,11 +14,26 @@ export const useAuthStore = defineStore('auth', () => {
   const mailLoading = ref(false)
   const resendAt = ref(0)
   const serviceStatus = ref(null)
+  const serviceCheck = ref('unknown')
   let identityEpoch = 0
+  let checkingService = null
 
-  async function checkService() {
-    serviceStatus.value = await getAccountServiceStatus()
-    return serviceStatus.value
+  function checkService() {
+    if (checkingService) return checkingService
+    serviceCheck.value = 'loading'
+    checkingService = Promise.resolve().then(getAccountServiceStatus).then(state => {
+      if (![state?.public_accounts_enabled, state?.login_available, state?.phone_available].some(value => typeof value === 'boolean')) {
+        throw new Error('账号服务暂不可用，请稍后重试。')
+      }
+      serviceStatus.value = state
+      serviceCheck.value = 'ready'
+      return state
+    }).catch(error => {
+      serviceStatus.value = null
+      serviceCheck.value = 'error'
+      throw error
+    }).finally(() => { checkingService = null })
+    return checkingService
   }
 
   async function resendVerification() {
@@ -47,7 +62,14 @@ export const useAuthStore = defineStore('auth', () => {
     } finally { mailLoading.value = false }
   }
 
-  const accountsClosed = computed(() => serviceStatus.value?.public_accounts_enabled !== true && !serviceStatus.value?.login_available)
+  const accountsClosed = computed(() => serviceStatus.value?.public_accounts_enabled === false)
+  const accountServicePhase = computed(() => {
+    if (serviceCheck.value !== 'ready') return serviceCheck.value
+    if (accountsClosed.value) return 'closed'
+    const state = serviceStatus.value
+    return state?.login_available === true || state?.phone_available === true ? 'open' : 'error'
+  })
+  const accountActionsReady = computed(() => accountServicePhase.value === 'open' && !loading.value)
   const isLoggedIn = computed(() => !!user.value?.id)
   const isAdmin = computed(() => user.value?.role === 'admin')
 
@@ -58,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
       const state = await checkService()
       if (owner !== identityEpoch) return false
       if (state.public_accounts_enabled === false) { user.value = null; notice.value = state.message; return false }
+      if (accountServicePhase.value !== 'open') throw new Error('账号服务暂时不可用，请稍后重试。')
       initialiseAccountSdk()
       const active = await restoreSession()
       if (owner !== identityEpoch) return false
@@ -148,6 +171,8 @@ export const useAuthStore = defineStore('auth', () => {
     resendAt,
     serviceStatus,
     accountsClosed,
+    accountServicePhase,
+    accountActionsReady,
     checkService,
     resendVerification,
     isLoggedIn,

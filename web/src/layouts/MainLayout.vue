@@ -45,7 +45,7 @@ onMounted(() => phoneMedia.addEventListener('change', updateMobile))
 onUnmounted(() => phoneMedia.removeEventListener('change', updateMobile))
 
 const isDetailRoute = computed(() => route.name === 'VideoDetail')
-const mainClass = computed(() => route.name === 'Library' ? 'wrap library-wrap' : isDetailRoute.value ? 'wrap detail-reader-wrap' : route.name === 'CreatorHome' ? 'wrap creator-wrap' : 'wrap')
+const mainClass = computed(() => route.name === 'Library' ? 'wrap library-wrap' : isDetailRoute.value ? 'wrap detail-reader-wrap' : route.name === 'CreatorHome' ? 'wrap creator-wrap' : route.name === 'Me' ? 'wrap account-wrap' : 'wrap')
 
 onMounted(() => {
   jobStore.restore()
@@ -237,7 +237,7 @@ onMounted(() => {
   /* 仅详情手机页由自己的文章栏承接返回/账号等入口，其他路由原栏不变。 */
   .detail-reader-nav { display: none; }
   .detail-reader-wrap { padding: 0 0 96px; }
-  .library-wrap { padding: 0 12px 96px; }
+  .library-wrap, .account-wrap { padding: 0 12px 96px; }
   .mobile-library-title { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; }
   .nav {
     gap: 8px;

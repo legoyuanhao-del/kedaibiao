@@ -1308,6 +1308,7 @@ async function getStoredModelState() {
   const stored = await chrome.storage.local.get({
     serverToken: "",
     serverTokenExpiresAt: 0,
+    serverReconnectRequired: false,
     serverTokenNeverExpires: false,
     serverTokenTtlMode: "",
     serverAuthorizationKind: "",
@@ -1326,22 +1327,27 @@ function hasServerLogin(stored) {
 }
 
 let publicAccountsEnabled = null;
+let panelAuthSequence = 0;
+let panelAnalysisProgressHost = null;
 const CLOSED_ACCOUNT_HINT = "目前尚未开放账号功能，但不注册账号也可以把您想要的分析上传到服务器";
+
 async function refreshPanelAuthState() {
   const authText = panel?.querySelector("#blih-auth-state");
   const loginBtn = panel?.querySelector("#blih-login");
   if (!authText || !loginBtn) return;
   const identityEpoch = readerIdentityEpoch;
+  const sequence = ++panelAuthSequence;
+  const current = () => sequence === panelAuthSequence && identityEpoch === readerIdentityEpoch;
   const [stored, response] = await Promise.all([getStoredModelState(), chrome.runtime.sendMessage({ type: "PUBLIC_STATUS" }).catch(() => null)]);
-  if (identityEpoch !== readerIdentityEpoch) return;
+  if (!current()) return;
+  const connected = hasServerLogin(stored);
   publicAccountsEnabled = response?.ok && typeof response.data?.public_accounts_enabled === "boolean" ? response.data.public_accounts_enabled : null;
-  loginBtn.disabled = !hasServerLogin(stored) && publicAccountsEnabled !== true;
-  authText.hidden = !hasServerLogin(stored);
+  loginBtn.disabled = !connected && publicAccountsEnabled !== true;
+  authText.hidden = !connected;
   const region = panel.querySelector(".blih-connection-region");
   region.dataset.closed = String(publicAccountsEnabled === false);
   region.title = publicAccountsEnabled === false ? CLOSED_ACCOUNT_HINT : publicAccountsEnabled === null ? "暂未取得账号开放状态，请稍后重试" : "";
-  if (identityEpoch !== readerIdentityEpoch) return;
-  if (hasServerLogin(stored)) {
+  if (connected) {
     authText.textContent = connectionLabel(stored);
     authText.title = authText.textContent;
     loginBtn.textContent = "断开连接";
@@ -1402,7 +1408,7 @@ function downloadTextFile(filename, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// 阅读UI只消费已有产物；生成、账号与上传动作继续沿原流程。
+// 阅读页只消费已有产物，分析另走显式报价确认。
 function readerMarkdown(value) {
   return globalThis.BlihReading?.renderMarkdown(String(value || "")) || renderMarkdownHtml(String(value || ""));
 }
@@ -1410,24 +1416,38 @@ function readerMarkdown(value) {
 // 这里只解释已有只读状态，不代替网页/服务端最终资格，也不触发模型。
 function missingReadingGuide(project, kind, logged) {
   const label = kind === "model" ? "全文梳理" : "站内专题解读";
-  const other = kind === "model" ? "专题解读" : "全文梳理";
-  const otherExists = kind === "model" ? Boolean(project?.analyses?.length || project?.analysis) : Boolean(project?.formal_summary?.content_markdown || project?.formal_summary?.content_json);
+  const hasFullSummary = Boolean(String(project?.formal_summary?.content_markdown || "").trim());
   if (project?.creator_blocked) return { state: "blocked", text: CREATOR_BLOCKED_MESSAGE, actions: [] };
   if (!project?.video) return { state: "unavailable", text: `尚未收录或当前身份不可见，暂时无法确认${label}状态。若尚未收录，可先收录当前B站资料；收录不会自动分析。若已有收录，请登录或到网页核对。`, actions: ["collect", ...(logged ? [] : ["login"]), "inspect"] };
   if (isNonKnowledgeProject(project)) return { state: "restricted", text: `这条视频当前为非知识类，不提供${label}分析。`, actions: ["inspect"] };
   if (project.merge_guidance?.merge_required) return { state: "merge", text: "当前是待合并/转正的分P资料，不可直接分析。请到网页由导入者或管理员确认合并方式。", actions: ["inspect"] };
-  if (!project.transcript?.content_text?.trim()) return { state: "missing-material", text: `已收录视频信息，但当前没有可用于分析的字幕。尚无${label}；请先核对或补齐资料，不能仅凭视频行已存在就分析。${otherExists ? `已有${other}仍可切换阅读。` : ""}`, actions: ["inspect"] };
-  return { state: "pending", text: `资料已收录，${label}待分析。${otherExists ? `已有${other}可切换阅读。` : ""}收录只上传资料，不会自动生成分析。${project.classification?.knowledge_status !== "knowledge" ? "当前知识类资格尚待判定；" : ""}${logged ? "请到网页查看分析条件与现有入口，是否可以执行由网页及服务端判断。" : "登录后可到网页查看分析条件与现有入口；已有公开结果无需登录即可阅读。"}`, actions: [...(logged ? [] : ["login"]), logged ? "analyze" : "inspect"] };
+  if (!project.transcript?.content_text?.trim()) return { state: "missing-material", text: `已收录视频信息，但当前没有可用于分析的字幕。尚无${label}；请先核对或补齐资料，不能仅凭视频行已存在就分析。`, actions: ["inspect"] };
+  const prerequisite = kind === "analysis" && !hasFullSummary ? "专题解读需要先完成全文梳理，可一并申请。" : "";
+  const accountHint = publicAccountsEnabled === false ? "账号暂未开放，已有成品可免费阅读。"
+    : logged ? "可先查看可选内容与 AI 处理费。" : "连接插件后可查看分析条件。公开成品可直接阅读。";
+  return { state: "pending", text: `资料已收录，${label}待分析。${prerequisite}${project.classification?.knowledge_status !== "knowledge" ? "知识类资格尚待判定。" : ""}${accountHint}`,
+    actions: publicAccountsEnabled === false ? [] : logged ? ["analysis"] : ["login"] };
 }
 
 async function renderMissingReading(project, kind, renderToken) {
   const bvid = getBvid();
   const stored = await getStoredModelState();
   if (renderToken !== panelRenderToken || activePanelTab !== kind || bvid !== getBvid()) return false;
+  if (panelAnalysisIsPending(panelAnalysisRun)) {
+    const text = kind === "model" ? "全文梳理完成后会自动显示在这里。"
+      : panelAnalysisRun.scope === "typed" ? "专题完成后会自动显示在这里。"
+        : "本次只申请了全文梳理。完成后可以在这里补充专题。";
+    setBodyHtml(`<div class="blih-reader-empty" data-collection-state="processing">${text}</div>`, false, renderToken);
+    setReadingState("查看分析进度", "loading");
+    return true;
+  }
   const guide = missingReadingGuide(project, kind, hasServerLogin(stored));
   needsAccount = guide.actions.includes("login") && !hasServerLogin(stored);
   renderContextBar();
-  const labels = { collect: "查看收录说明", login: "登录后查看分析条件", inspect: "在网页查看资料", analyze: "去网页查看分析入口" };
+  const run = panelAnalysisRun;
+  const retry = run && isCurrentAnalysisRun(run) && ["failed", "partial", "cancelled", "rejected"].includes(run.phase);
+  const analysisLabel = `${retry ? "重新申请" : "申请"}${kind === "model" ? "全文梳理" : "专题解读"}`;
+  const labels = { collect: "查看收录说明", inspect: "在网页查看资料", analysis: analysisLabel };
   setBodyHtml(`<div class="blih-reader-empty" data-collection-state="${guide.state}"><p>${escapeHtml(guide.text)}</p><div class="blih-reader-downloads">${guide.actions.filter(action => action !== "login").map(action => `<button type="button" data-reading-guide="${action}">${labels[action]}</button>`).join("")}</div></div>`, false, renderToken);
   setReadingState(guide.state === "pending" ? `资料已收录 · ${kind === "model" ? "梳理" : "解读"}待分析` : guide.state === "unavailable" ? "尚未收录或当前不可见" : guide.state === "restricted" ? "非知识类，不提供分析" : guide.state === "merge" ? "分P资料待转正，不可分析" : "资料待补齐，尚不可确认分析条件", "empty");
   return true;
@@ -1468,6 +1488,7 @@ async function renderModelSummaryTab(renderToken = panelRenderToken) {
     if (renderToken !== panelRenderToken || activePanelTab !== "model") return;
     knownProject = project;
     if (renderRestriction(project, "formal_summary", renderToken)) return;
+    void recoverPanelAnalysisRun(project).catch(() => {});
     const summary = project?.formal_summary;
     if (!String(summary?.content_markdown || "").trim()) {
       await renderMissingReading(project, "model", renderToken);
@@ -1503,6 +1524,7 @@ async function renderAnalysisTab(renderToken = panelRenderToken) {
     if (renderToken !== panelRenderToken || activePanelTab !== "analysis" || bvid !== getBvid()) return;
     knownProject = project;
     if (renderRestriction(project, "analysis", renderToken)) return;
+    void recoverPanelAnalysisRun(project).catch(() => {});
     // 沿用原初始站内默认：服务端数组首项；数组为空时不改取其它来源。
     const official = Array.isArray(project?.analyses) ? project.analyses : project?.analysis ? [project.analysis] : [];
     const analysis = official[0];
@@ -1537,56 +1559,667 @@ async function beginPanelConnection() {
   } catch (error) { setReadingState(error.message, "error"); }
 }
 
-async function openLoginModal() {
-  await refreshPanelAuthState();
-  if (publicAccountsEnabled !== true) { setReadingState(publicAccountsEnabled === false ? CLOSED_ACCOUNT_HINT : "暂未取得账号开放状态，请稍后再试。", "info"); return; }
-  const old = document.querySelector(".blih-login-mask");
-  if (old) old.remove();
-  const stored = await getStoredModelState();
-  const mask = document.createElement("div");
-  mask.className = "blih-login-mask";
-  mask.innerHTML = `
-    <div class="blih-login-dialog">
-      <button class="blih-login-close" aria-label="关闭">×</button>
-      <h3>连接课代表</h3>
-      <p>到<a href="${DEFAULT_SERVER}/me?tab=account#plugin-connection" target="_blank" rel="noopener">网站“我的账户”领取插件连接码</a>，可选择 30 天或长期有效。插件不会读取邮箱密码或刷新令牌。旧版连接需重新连接。</p>
-      <label>授权码<input id="blih-authorization-code" type="password" value="" autocomplete="off" /></label>
-      <div class="blih-login-error"></div>
-      <button id="blih-login-submit" class="primary blih-login-submit-btn">连接</button>
-    </div>
-  `;
-  document.body.appendChild(mask);
-  const close = () => mask.remove();
-  mask.querySelector(".blih-login-close")?.addEventListener("click", close);
-  mask.addEventListener("click", (event) => { if (event.target === mask) close(); });
-  // 回车直接提交授权码。
-  mask.querySelector("#blih-authorization-code")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") mask.querySelector("#blih-login-submit")?.click();
+const PANEL_QUOTE_LIFETIME = 5 * 60 * 1000;
+const PANEL_STATUS_INTERVAL = 2500;
+const PANEL_ANALYSIS_STEPS = [
+  ["formal_summary", "全文梳理"], ["classification", "分类"],
+  ["typed_analysis", "专题解读"], ["components", "结构整理"],
+];
+const PANEL_STEP_LABELS = {
+  not_started: "待处理", pending: "待确认", queued: "排队", running: "处理中",
+  existing: "已有", completed: "完成", partial: "部分完成", failed: "未完成", invalid: "未完成",
+  not_applicable: "无需处理",
+};
+let panelAnalysisDialog = null;
+let panelAnalysisRun = null;
+let panelAnalysisLookup = null;
+let panelAnalysisStyles = null;
+
+function analysisPageIdentity() {
+  const bvid = /^\/video\/(BV[a-zA-Z0-9]{10})\/?$/.exec(location.pathname)?.[1];
+  const page = getPageNumber();
+  return bvid && page ? { bvid, page, epoch: readerIdentityEpoch } : null;
+}
+
+function isCurrentAnalysis(owner) {
+  const current = analysisPageIdentity();
+  return Boolean(panel?.isConnected && current && owner.bvid === current.bvid
+    && owner.page === current.page && owner.epoch === current.epoch);
+}
+
+async function requestPanelAnalysis(owner, action, scope, fields = {}) {
+  let timer;
+  try {
+    const message = { type: "PANEL_ANALYSIS", action, bvid: owner.bvid, page: owner.page, scope, ...fields };
+    return await Promise.race([
+      chrome.runtime.sendMessage(message),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), action === "submit" ? 18000 : 12000); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function mountAnalysisShadow(host) {
+  const shadow = host.attachShadow({ mode: "closed" });
+  if (!panelAnalysisStyles) {
+    panelAnalysisStyles = new CSSStyleSheet();
+    panelAnalysisStyles.replaceSync(PANEL_ANALYSIS_CSS);
+  }
+  shadow.adoptedStyleSheets = [panelAnalysisStyles];
+  return shadow;
+}
+
+function closePanelAnalysisDialog() {
+  const flow = panelAnalysisDialog;
+  if (!flow) return;
+  panelAnalysisDialog = null;
+  clearTimeout(flow.expiry);
+  flow.dialog.close();
+  flow.host.remove();
+}
+
+function clearPanelAnalysis() {
+  closePanelAnalysisDialog();
+  clearTimeout(panelAnalysisRun?.timer);
+  panelAnalysisRun = null;
+  panelAnalysisLookup = null;
+  renderPanelAnalysisProgress();
+}
+
+function analysisDialogIsCurrent(flow) {
+  return panelAnalysisDialog === flow && flow.host.isConnected && flow.dialog.open && isCurrentAnalysis(flow);
+}
+
+function createAnalysisDialog(identity, entryTab) {
+  const host = document.createElement("div");
+  const root = mountAnalysisShadow(host);
+  root.innerHTML = `
+    <dialog aria-labelledby="analysis-title" aria-describedby="analysis-description">
+      <header><h2 id="analysis-title">分析当前视频</h2><button type="button" data-close aria-label="关闭分析窗口" autofocus>×</button></header>
+      <p id="analysis-description"><span data-part></span> · 已有结果可免费阅读</p>
+      <dl class="account" data-account hidden><div><dt>课代表账号</dt><dd data-account-name></dd></div><div><dt>可用余额</dt><dd data-balance></dd></div></dl>
+      <fieldset data-options hidden>
+        <legend>选择分析内容</legend>
+        <label class="choice" data-choice="standardize">
+          <input type="checkbox" value="standardize"><span><strong>全文梳理</strong><small>整理全文与分类</small></span><span class="item-fee"></span>
+        </label>
+        <label class="choice" data-choice="typed">
+          <input type="checkbox" value="typed"><span><strong>专题解读</strong><small data-topic-prerequisite>展开重点与整理结构</small></span><span class="item-fee"></span>
+        </label>
+      </fieldset>
+      <div class="total" data-total hidden><span>AI 处理费合计</span><strong></strong></div>
+      <p class="notice" data-notice role="status"></p>
+      <footer><button type="button" class="secondary" data-cancel>取消</button><button type="button" class="primary" data-confirm hidden>确认并提交</button></footer>
+    </dialog>`;
+  const flow = { ...identity, entryTab, host, dialog: root.querySelector("dialog"), root, request: 0,
+    availability: null, selected: new Set(), quote: null, notice: "正在核对资料和 AI 处理费…", loading: true, action: "" };
+  root.querySelector("[data-part]").textContent = `第 ${identity.page} P`;
+  for (const button of root.querySelectorAll("[data-close], [data-cancel]")) {
+    button.addEventListener("click", event => {
+      if (event.isTrusted && analysisDialogIsCurrent(flow)) closePanelAnalysisDialog();
+    });
+  }
+  flow.dialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    if (event.isTrusted && analysisDialogIsCurrent(flow)) closePanelAnalysisDialog();
   });
-  mask.querySelector("#blih-login-submit")?.addEventListener("click", async () => {
-    const authorizationCode = mask.querySelector("#blih-authorization-code")?.value.trim();
-    const errorEl = mask.querySelector(".blih-login-error");
-    if (!authorizationCode) {
-      errorEl.textContent = "请粘贴网站领取的插件连接码。";
+  for (const input of root.querySelectorAll("input")) {
+    const scope = input.value;
+    input.addEventListener("change", event => {
+      if (event.isTrusted && analysisDialogIsCurrent(flow)) selectPanelAnalysis(flow, scope);
+      else input.checked = flow.selected.has(scope);
+    });
+  }
+  root.querySelector("[data-confirm]").addEventListener("click", event => {
+    if (!event.isTrusted || !analysisDialogIsCurrent(flow)) return;
+    if (flow.action === "reconnect") {
+      closePanelAnalysisDialog();
+      void beginPanelConnection();
+    } else if (flow.action === "refresh") {
+      void loadPanelAnalysisQuote(flow, "typed", true);
+    } else if (flow.action === "submit") {
+      void submitPanelAnalysis(flow);
+    } else if (flow.action === "read") {
+      closePanelAnalysisDialog();
+      void switchPanelTab(flow.entryTab, { userInitiated: true }).catch(() => {});
+    }
+  });
+  document.body.appendChild(host);
+  try {
+    flow.dialog.showModal();
+  } catch {
+    host.remove();
+    return null;
+  }
+  return flow;
+}
+
+function panelAnalysisReplyNotice(reply) {
+  if (reply?.status === 401) return "插件连接已失效，请重新连接。";
+  if (reply?.status === 403) return "请重新连接，并在网页勾选「允许在插件中确认积分分析」。";
+  if (reply?.status === 404) return "尚未收录或当前资料不可见。请先核对当前分 P，未收录时点「收录本视频」。";
+  if (reply?.status === 409) return "暂时不能分析，请先核对字幕是否齐全、多 P 视频是否已确认分集。";
+  return "暂时无法确认分析条件，请稍后重查。";
+}
+
+function panelQuoteFees(quote) {
+  if (!quote?.configured || !Number.isSafeInteger(quote.required_credits) || quote.required_credits < 0
+    || !Number.isSafeInteger(quote.available_credits) || quote.available_credits < 0
+    || !Array.isArray(quote.segments)) return null;
+  const fees = new Map();
+  for (const item of quote.segments) {
+    const { segment, amount } = item || {};
+    if ((segment !== "A" && segment !== "B") || fees.has(segment) || !Number.isSafeInteger(amount) || amount < 0) return null;
+    fees.set(segment, amount);
+  }
+  return [...fees.values()].reduce((total, amount) => total + amount, 0) === quote.required_credits ? fees : null;
+}
+
+function renderPanelAnalysisQuote(flow) {
+  const { root, account, availability, selected, quote, loading, action, notice } = flow;
+  const fees = panelQuoteFees(quote);
+  root.querySelector("[data-account]").hidden = !account;
+  root.querySelector("[data-account-name]").textContent = account?.label || "当前连接账号";
+  root.querySelector("[data-balance]").textContent = account?.balance ?? "暂不可查";
+  root.querySelector("[data-options]").hidden = !availability;
+  root.querySelector("[data-topic-prerequisite]").textContent = availability && !availability.standardize
+    ? "需要先完成全文梳理，可一并申请" : "展开重点与整理结构";
+  for (const row of root.querySelectorAll("[data-choice]")) {
+    const scope = row.dataset.choice;
+    const input = row.querySelector("input");
+    const isReady = availability?.[scope] === true;
+    const amount = fees?.get(scope === "standardize" ? "A" : "B");
+    const preview = scope === "typed" && !selected.has(scope) && flow.topicPreview
+      && Date.now() < flow.topicPreview.expiresAt ? flow.topicPreview.topic : undefined;
+    row.dataset.existing = String(isReady);
+    input.hidden = isReady;
+    input.checked = !isReady && selected.has(scope);
+    input.disabled = !availability || isReady;
+    row.querySelector(".item-fee").textContent = isReady ? "已有，可直接阅读"
+      : amount !== undefined && input.checked ? `${amount} 积分`
+      : preview !== undefined ? `预计 ${preview} 积分` : "";
+  }
+  const total = root.querySelector("[data-total]");
+  total.hidden = !fees;
+  total.querySelector("strong").textContent = fees ? `${quote.required_credits} 积分` : "";
+  root.querySelector("[data-notice]").textContent = notice;
+  const confirm = root.querySelector("[data-confirm]");
+  confirm.hidden = !action && !loading;
+  confirm.disabled = loading;
+  confirm.textContent = ({ reconnect: "重新连接", refresh: "重新核对", read: "阅读已有内容", submit: "确认并提交" })[action] || "正在核对…";
+}
+
+function rememberPanelAnalysisAvailability(flow, quote) {
+  const fees = panelQuoteFees(quote);
+  const hasB = !quote.missing.includes("B");
+  const hasA = !quote.missing.includes("A") || (!hasB && Boolean(fees && !fees.has("A")));
+  const hadSelection = Boolean(flow.availability);
+  flow.availability = { standardize: hasA, typed: hasB };
+  for (const scope of flow.selected) if (flow.availability[scope]) flow.selected.delete(scope);
+  if (!hadSelection) {
+    if (!hasA) flow.selected.add("standardize");
+    if (!hasB && (hasA || flow.entryTab === "analysis")) flow.selected.add("typed");
+  }
+}
+
+function selectPanelAnalysis(flow, scope) {
+  const { selected, availability } = flow;
+  if (!availability || availability[scope]) return;
+  if (selected.has(scope)) {
+    selected.delete(scope);
+    if (scope === "standardize") selected.delete("typed");
+  } else {
+    selected.add(scope);
+    if (scope === "typed" && !availability.standardize) selected.add("standardize");
+  }
+  if (selected.size) {
+    void loadPanelAnalysisQuote(flow, selected.has("typed") ? "typed" : "standardize");
+  } else {
+    ++flow.request;
+    clearTimeout(flow.expiry);
+    Object.assign(flow, { loading: false, quote: null, action: "", notice: "请选择要分析的内容。" });
+    renderPanelAnalysisQuote(flow);
+  }
+}
+
+async function loadPanelAnalysisQuote(flow, scope, discover = false) {
+  const request = ++flow.request;
+  const started = Date.now();
+  clearTimeout(flow.expiry);
+  if (scope === "typed") flow.topicPreview = null;
+  Object.assign(flow, { loading: true, quote: null, action: "", notice: "正在核对资料和 AI 处理费…" });
+  renderPanelAnalysisQuote(flow);
+  const reply = await requestPanelAnalysis(flow, "quote", scope);
+  if (!analysisDialogIsCurrent(flow) || request !== flow.request) return;
+  flow.loading = false;
+  const quote = reply?.ok ? reply.data : null;
+  if (!quote || !Array.isArray(quote.missing) || Number(quote.page_number) !== flow.page || quote.scope !== scope) {
+    flow.topicPreview = null;
+    flow.action = reply?.status === 401 || reply?.status === 403 ? "reconnect" : reply?.status === 404 ? "" : "refresh";
+    flow.notice = panelAnalysisReplyNotice(reply);
+    renderPanelAnalysisQuote(flow);
+    return;
+  }
+  const balance = quote.available_credits;
+  flow.account = {
+    label: typeof quote.account_label === "string" && quote.account_label.trim() ? quote.account_label : "当前连接账号",
+    balance: Number.isSafeInteger(balance) && balance >= 0 ? `${balance} 积分` : "暂不可查",
+  };
+  if (quote.non_knowledge === true || quote.reason === "该内容为非知识类，不生成后续分析") {
+    flow.topicPreview = null;
+    flow.availability = null;
+    flow.selected.clear();
+    flow.notice = "这条视频当前被判为非知识类，暂不提供分析。";
+  } else if (quote.active_job_id) {
+    startPanelAnalysisRun(flow, scope, { resultTab: panelResultTab(quote), id: quote.active_job_id, phase: "checking", following: true });
+    return;
+  } else {
+    const fees = panelQuoteFees(quote);
+    if (scope === "typed" && fees?.has("B")) {
+      flow.topicPreview = { topic: fees.get("B"), full: fees.get("A"), label: quote.account_label, balance,
+        lastJob: quote.previous_job_id, videoId: quote.video_id, priceVersion: quote.pricing_version,
+        expiresAt: started + PANEL_QUOTE_LIFETIME };
+    } else if (flow.topicPreview) {
+      const preview = flow.topicPreview;
+      if (preview.full !== fees?.get("A") || preview.label !== quote.account_label || preview.balance !== balance
+        || preview.lastJob !== quote.previous_job_id || preview.videoId !== quote.video_id
+        || preview.priceVersion !== quote.pricing_version || Date.now() >= preview.expiresAt) flow.topicPreview = null;
+    }
+    if (scope === "typed") rememberPanelAnalysisAvailability(flow, quote);
+    if (discover && flow.selected.has("standardize") && !flow.selected.has("typed")) {
+      await loadPanelAnalysisQuote(flow, "standardize");
       return;
     }
-    try {
-      const resp = await chrome.runtime.sendMessage({
-        type: "SERVER_AUTH_LOGIN",
-        authorizationCode,
-      });
-      if (!resp?.ok || !resp.data?.token) throw new Error(resp?.error || "登录失败");
-      const codeInput = mask.querySelector("#blih-authorization-code");
-      if (codeInput) codeInput.value = "";
-      close();
-      connectionWarning = "";
-      await refreshPanelAuthState();
-      // storage.onChanged统一使所有页签的旧身份缓存失效并重读。
-    } catch (error) {
-      errorEl.textContent = error.message || "连接失败";
+    flow.quote = quote;
+    if (quote.existing) {
+      flow.notice = "所选内容已经生成，可直接阅读。";
+      flow.action = "read";
+    } else if (!fees) {
+      flow.notice = "暂时无法确认 AI 处理费。";
+      flow.action = "refresh";
+    } else if (!quote.can_apply || !quote.quote_key || balance < quote.required_credits) {
+      flow.notice = balance < quote.required_credits ? "可用积分不足，暂时无法申请。"
+        : "当前资料或账号暂不满足分析条件。";
+    } else if (flow.selected.size) {
+      flow.quoteExpiresAt = started + PANEL_QUOTE_LIFETIME;
+      flow.scope = scope;
+      flow.action = "submit";
+      flow.notice = quote.required_credits === 0 ? "这次补齐无需积分。"
+        : "成功生成的缺项才会结算，未完成的部分会退回预占积分。";
+      flow.expiry = setTimeout(() => expirePanelAnalysisQuote(flow), Math.max(0, flow.quoteExpiresAt - Date.now()));
+    } else {
+      flow.quote = null;
+      flow.notice = "请选择要分析的内容。";
     }
-  });
+  }
+  renderPanelAnalysisQuote(flow);
 }
+
+function expirePanelAnalysisQuote(flow) {
+  if (!analysisDialogIsCurrent(flow) || flow.action !== "submit") return;
+  flow.quote = null;
+  flow.topicPreview = null;
+  flow.action = "refresh";
+  flow.notice = "报价已过期，请重新核对后确认。";
+  renderPanelAnalysisQuote(flow);
+}
+
+function openCreditAnalysis(event) {
+  const entryTab = activePanelTab;
+  const trigger = event?.target?.closest?.("[data-reading-guide='analysis']");
+  if (!event?.isTrusted || !trigger || !panel?.isConnected || !panel.contains(trigger)
+    || publicAccountsEnabled === false || !["model", "analysis"].includes(entryTab) || panel.classList.contains("collapsed")) return;
+  const identity = analysisPageIdentity();
+  if (!identity) {
+    setReadingState("未识别到当前视频或分 P。", "error");
+    return;
+  }
+  if (panelAnalysisDialog && analysisDialogIsCurrent(panelAnalysisDialog)) return;
+  closePanelAnalysisDialog();
+  if (panelAnalysisIsPending(panelAnalysisRun)) {
+    if (panelAnalysisRun.phase !== "submitting") void pollPanelAnalysis(panelAnalysisRun);
+    return;
+  }
+  const flow = createAnalysisDialog(identity, entryTab);
+  if (!flow) {
+    setReadingState("暂时无法打开分析窗口，请刷新页面后再试。", "error");
+    return;
+  }
+  panelAnalysisDialog = flow;
+  return loadPanelAnalysisQuote(flow, "typed", true);
+}
+
+let panelProgressView = null;
+
+function getPanelAnalysisProgressView() {
+  const host = panelAnalysisProgressHost;
+  if (panelProgressView?.host === host) return panelProgressView;
+  const root = mountAnalysisShadow(host);
+  root.innerHTML = `
+    <section class="progress" aria-label="分析进度">
+      <div class="progress-head"><strong data-progress-title></strong><button type="button" class="secondary" data-progress-action hidden></button></div>
+      <ol class="steps" aria-label="处理环节" data-steps></ol>
+      <p class="notice" data-progress-note role="status"></p>
+    </section>`;
+  const action = root.querySelector("[data-progress-action]");
+  action.addEventListener("click", event => {
+    const run = panelAnalysisRun;
+    if (!event.isTrusted || !run || !isCurrentAnalysis(run) || panelProgressView?.host !== host) return;
+    if (run.reconnect) void beginPanelConnection();
+    else if (run.phase === "unconfirmed") void pollPanelAnalysis(run);
+  });
+  panelProgressView = { host, root, action, steps: root.querySelector("[data-steps]") };
+  return panelProgressView;
+}
+
+function renderPanelAnalysisProgress() {
+  const host = panelAnalysisProgressHost;
+  if (!host?.isConnected) return;
+  const run = panelAnalysisRun;
+  host.hidden = !["model", "analysis"].includes(activePanelTab) || !run || !isCurrentAnalysis(run) || run.phase === "completed";
+  if (host.hidden) return;
+  const { root, action, steps } = getPanelAnalysisProgressView();
+  const phase = run.phase;
+  const titles = { submitting: "正在提交分析", checking: "正在查询分析状态", queued: "正在排队",
+    running: "正在分析", failed: "分析未完成", partial: "部分内容已完成",
+    cancelled: "分析已取消", "non-knowledge": "已判为非知识类",
+    rejected: "分析未发起", unconfirmed: "分析状态暂未确认" };
+  const failedLabel = PANEL_ANALYSIS_STEPS.find(([key]) => key === run.chain?.job?.failed_step)?.[1];
+  root.querySelector("[data-progress-title]").textContent =
+    phase === "failed" && failedLabel ? `${failedLabel}未完成` : titles[phase];
+  root.querySelector("[data-progress-note]").textContent = run.note || "";
+  action.hidden = phase !== "unconfirmed" && !(phase === "rejected" && run.reconnect);
+  action.disabled = Boolean(run.polling);
+  action.textContent = run.reconnect ? "重新连接" : "查询进度";
+  const shownSteps = run.scope === "standardize" ? PANEL_ANALYSIS_STEPS.slice(0, 2) : PANEL_ANALYSIS_STEPS;
+  const records = run.chain?.steps || {};
+  const reusedSummary = run.chain?.job?.reused_summary ?? (run.scope === "typed" && run.resultTab === "analysis");
+  steps.replaceChildren(...shownSteps.map(([key, title]) => {
+    const failedHere = ["failed", "partial", "cancelled"].includes(phase) && run.chain?.job?.failed_step === key;
+    let state = failedHere ? "failed" : records[key]?.status;
+    if (reusedSummary && state === "completed" && (key === "formal_summary" || key === "classification")) state = "existing";
+    const item = document.createElement("li");
+    item.dataset.state = Object.prototype.hasOwnProperty.call(PANEL_STEP_LABELS, state) ? state : "unknown";
+    const name = document.createElement("span");
+    name.textContent = title;
+    const status = document.createElement("small");
+    status.textContent = PANEL_STEP_LABELS[item.dataset.state] || "待确认";
+    item.append(name, status);
+    return item;
+  }));
+}
+
+function panelResultTab(quote) {
+  return quote?.missing?.includes("B") && !quote.missing.includes("A") ? "analysis" : "model";
+}
+
+function startPanelAnalysisRun(owner, scope, fields) {
+  closePanelAnalysisDialog();
+  clearTimeout(panelAnalysisRun?.timer);
+  const { bvid, page, epoch } = owner;
+  const run = { bvid, page, epoch, scope, resultTab: panelResultTab(owner.quote), errors: 0, ...fields };
+  panelAnalysisRun = run;
+  if (!fields.following) void switchPanelTab(run.resultTab, { userInitiated: true }).catch(() => {});
+  renderPanelAnalysisProgress();
+  if (run.phase === "checking") void pollPanelAnalysis(run);
+  return run;
+}
+
+// 打开阅读页时只查询旧任务。没有任务或连接权限时，保留原地的报价入口。
+async function recoverPanelAnalysisRun(project) {
+  const identity = analysisPageIdentity();
+  if (!identity || panelAnalysisRun || panelAnalysisDialog || publicAccountsEnabled === false
+    || !project?.video || project.creator_blocked || project.merge_guidance?.merge_required
+    || isNonKnowledgeProject(project)) return;
+  if (panelAnalysisLookup && isCurrentAnalysis(panelAnalysisLookup)) return;
+  panelAnalysisLookup = identity;
+  const stored = await getStoredModelState();
+  const current = () => panelAnalysisLookup === identity && isCurrentAnalysis(identity) && !panelAnalysisRun && !panelAnalysisDialog;
+  if (!current() || !hasServerLogin(stored)) return;
+  const response = await requestPanelAnalysis(identity, "status", "typed");
+  const chain = response?.ok ? response.data : null;
+  const job = chain?.job;
+  if (!current() || !job?.id || !["queued", "running"].includes(job.status)) return;
+  const scope = job.kind === "analysis_chain_standardize" ? "standardize" : "typed";
+  const hasFull = Boolean(String(project.formal_summary?.content_markdown || "").trim());
+  const resultTab = scope === "typed" && hasFull ? "analysis" : "model";
+  const run = startPanelAnalysisRun(identity, scope, { id: job.id, phase: job.status, following: true, resultTab });
+  applyPanelAnalysisState(run, chain);
+}
+
+function isCurrentAnalysisRun(run) {
+  return run === panelAnalysisRun && isCurrentAnalysis(run);
+}
+
+function panelAnalysisIsPending(run) {
+  return Boolean(run && isCurrentAnalysisRun(run) && ["submitting", "checking", "queued", "running", "unconfirmed"].includes(run.phase));
+}
+
+function refreshPanelAnalysisResults(run) {
+  if (!isCurrentAnalysisRun(run)) return;
+  projectDetailLoader.clear(run.bvid, run.page);
+  // 正式全文已经显示时保留正文节点和滚动位置。
+  const readingFull = activePanelTab === "model" && panel.querySelector(".blih-body .blih-reader-document");
+  const waiting = panel.querySelector('.blih-body [data-collection-state="processing"]');
+  if (!readingFull && (waiting || activePanelTab === run.resultTab || (activePanelTab === "analysis" && run.scope === "typed"))) {
+    void switchPanelTab(activePanelTab).catch(() => {});
+  }
+  void checkSavedStatus().catch(() => {});
+}
+
+function knownPanelAnalysisJob(run, job) {
+  if (!job?.id) return false;
+  if (run.id) return run.id === job.id;
+  if (run.previousId !== undefined) return run.previousId !== job.id;
+  const created = typeof job.created_at === "string" ? Date.parse(job.created_at) : job.created_at;
+  return Number.isFinite(created) && created >= run.requestedAt - 5000;
+}
+
+function applyPanelAnalysisState(run, chain, fallbackStatus) {
+  const job = chain?.job;
+  const status = job?.status || fallbackStatus;
+  if (!["queued", "running", "succeeded", "completed", "failed", "cancelled", "partial"].includes(status)) return false;
+  if (job?.kind === "analysis_chain_standardize") run.scope = "standardize";
+  else if (job?.kind === "analysis_chain_typed") run.scope = "typed";
+  if (job?.id) run.id = job.id;
+  run.chain = chain;
+  run.errors = 0;
+  if (status === "queued" || status === "running") {
+    run.phase = status;
+    run.note = "可继续看视频，完成后这里会自动更新。";
+    renderPanelAnalysisProgress();
+    if (panel.querySelector('.blih-body [data-reading-guide="analysis"]')) {
+      void renderMissingReading(knownProject, activePanelTab, panelRenderToken).catch(() => {});
+    }
+    schedulePanelAnalysisPoll(run);
+    return true;
+  }
+  const keys = run.scope === "standardize" ? PANEL_ANALYSIS_STEPS.slice(0, 2) : PANEL_ANALYSIS_STEPS;
+  const failedStep = keys.find(([key]) => job?.failed_step === key)
+    || keys.find(([key]) => chain?.steps?.[key]?.status === "failed");
+  const released = job?.is_mine === true && Number.isSafeInteger(job.released_credits) && job.released_credits > 0
+    ? `已退回 ${job.released_credits} 积分。` : "";
+  const failure = typeof job?.failure_reason === "string" ? job.failure_reason.trim() : "";
+  const reason = /^[\p{Script=Han}，。、；：“”「」《》（）！？… AI]{2,90}$/u.test(failure) ? failure : "";
+  if (chain?.non_knowledge || job?.failure_code === "non_knowledge") {
+    run.phase = "non-knowledge";
+    run.note = (reason || "已判为非知识类，后续专题解读停止。") + released;
+  } else if (status === "succeeded" || status === "completed") {
+    run.phase = "completed";
+    run.note = "";
+  } else if (status === "partial") {
+    run.phase = "partial";
+    run.note = (reason || "已生成的内容可阅读。暂时无法确认缺项原因，请稍后重试。") + released;
+  } else if (status === "cancelled") {
+    run.phase = "cancelled";
+    run.note = (reason || "这次分析已取消。") + released;
+  } else {
+    run.phase = "failed";
+    run.note = (reason || (failedStep ? `${failedStep[1]}未能完成，暂时无法确认具体原因，请稍后重试。` : "暂时无法确认具体原因，请稍后重试。")) + released;
+  }
+  renderPanelAnalysisProgress();
+  refreshPanelAnalysisResults(run);
+  return true;
+}
+
+function schedulePanelAnalysisPoll(run, delay = PANEL_STATUS_INTERVAL) {
+  clearTimeout(run.timer);
+  run.timer = setTimeout(() => { void pollPanelAnalysis(run); }, delay);
+}
+
+async function pollPanelAnalysis(run) {
+  if (!isCurrentAnalysisRun(run) || run.polling || run.phase === "submitting") return;
+  clearTimeout(run.timer);
+  run.polling = true;
+  if (run.phase === "unconfirmed") renderPanelAnalysisProgress();
+  const response = await requestPanelAnalysis(run, "status", run.scope, run.id ? { jobId: run.id } : {});
+  run.polling = false;
+  if (!isCurrentAnalysisRun(run)) return;
+  const chain = response?.ok ? response.data : null;
+  if (chain && knownPanelAnalysisJob(run, chain.job) && applyPanelAnalysisState(run, chain)) return;
+  if (response?.status === 401 || response?.status === 403) {
+    run.phase = "unconfirmed";
+    run.reconnect = true;
+    run.note = panelAnalysisReplyNotice(response);
+    renderPanelAnalysisProgress();
+    return;
+  }
+  if (run.following && response?.status === 404) {
+    run.phase = "rejected";
+    run.note = "暂时查不到原任务，可在缺项页重新核对。";
+    renderPanelAnalysisProgress();
+    refreshPanelAnalysisResults(run);
+    return;
+  }
+  ++run.errors;
+  if (run.errors >= 3 && chain && !run.id && (chain.job?.id ?? null) === run.previousId) {
+    run.phase = "rejected";
+    run.note = "暂未查到新任务。若要继续，请在缺项页重新核对并确认。";
+    renderPanelAnalysisProgress();
+    refreshPanelAnalysisResults(run);
+    return;
+  }
+  run.phase = "unconfirmed";
+  run.note = run.id ? "当前进度暂时无法查询，可稍后再查。" : "暂时还查不到这次提交的结果，可再查询进度。";
+  renderPanelAnalysisProgress();
+  if (run.errors < 3) schedulePanelAnalysisPoll(run, PANEL_STATUS_INTERVAL * run.errors);
+}
+
+async function submitPanelAnalysis(flow) {
+  if (!analysisDialogIsCurrent(flow) || flow.action !== "submit" || !flow.quote?.can_apply || !panelQuoteFees(flow.quote)) return;
+  if (Date.now() >= flow.quoteExpiresAt) {
+    expirePanelAnalysisQuote(flow);
+    return;
+  }
+  const { scope, quote } = flow;
+  const run = startPanelAnalysisRun(flow, scope, { phase: "submitting", previousId: quote.previous_job_id, requestedAt: Date.now() });
+  const response = await requestPanelAnalysis(run, "submit", scope, { quoteKey: quote.quote_key });
+  if (!isCurrentAnalysisRun(run)) return;
+  if (response?.ok) {
+    run.id = response.data?.job_id;
+    const chain = response.data?.chain;
+    const status = response.data?.status;
+    if (applyPanelAnalysisState(run, !run.id && status === "completed" ? { ...chain, job: null } : chain, status)) return;
+  }
+  if ([401, 403, 404, 409].includes(response?.status)) {
+    run.phase = "rejected";
+    run.reconnect = response.status === 401 || response.status === 403;
+    run.note = response.status === 409 ? "报价或分析条件有变化，请在缺项页重新核对。" : panelAnalysisReplyNotice(response);
+    renderPanelAnalysisProgress();
+    refreshPanelAnalysisResults(run);
+    return;
+  }
+  run.phase = "checking";
+  run.note = "提交回执暂未收到，正在查询这次分析。";
+  void pollPanelAnalysis(run);
+}
+
+// Constructed stylesheet stays inside both closed roots and does not depend on the page's CSS or CSP.
+const PANEL_ANALYSIS_CSS = `
+  :host { all: initial; color-scheme: light; }
+  :host([hidden]) { display: none !important; }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  dialog, .progress {
+    color: #2e241b; background: #fffbf4;
+    font: 13px/1.55 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  dialog {
+    margin: auto; width: min(370px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+    padding: 19px; border: 1px solid #d5c2a9; border-radius: 16px;
+    box-shadow: 0 16px 64px #29201556;
+  }
+  dialog[open] { animation: paper-arrive 150ms ease-out both; }
+  dialog::backdrop { background: #241d176b; }
+  @keyframes paper-arrive { from { opacity: 0; transform: translateY(6px); } }
+  header, footer, .total, .progress-head { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  h2 { margin: 0; font-family: "Songti SC", "Noto Serif CJK SC", SimSun, serif; font-size: 23px; line-height: 1.25; }
+  p { margin: 7px 0 12px; }
+  button { font: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #915b34; outline-offset: 2px; }
+  [data-close] {
+    display: grid; place-items: center; padding: 0; width: 32px; height: 32px;
+    font-size: 23px; line-height: 1; color: #634a36; background: transparent; border: 0; border-radius: 8px;
+  }
+  [data-close]:hover { background: #f3e5d3; }
+  .account {
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); margin: 0 0 12px;
+    padding: 8px 11px; gap: 6px 10px; border-radius: 8px; background: #f2e9db;
+  }
+  .account div:last-child { text-align: right; }
+  dt, legend, .choice small, .notice { color: #635242; }
+  dt, legend, .choice small { font-size: 11px; }
+  dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+  fieldset { min-width: 0; padding: 0; margin: 0 0 11px; border: 0; }
+  legend { padding: 0 0 5px; }
+  .choice {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+    gap: 8px; padding: 8px; border: 1px solid #e1d6c7; border-radius: 9px; background: #fffdfa; cursor: pointer;
+  }
+  .choice + .choice { margin-top: 6px; }
+  .choice:has(:checked) { background: #f9eedf; border-color: #a8754c; }
+  .choice:has(:disabled) { cursor: default; }
+  .choice[data-existing="true"] { grid-template-columns: minmax(0,1fr) auto; background: #f3f3f3; border-color: #e3e3e3; color: #666; }
+  .choice[data-existing="true"] input, .choice[data-existing="true"] small { display: none; }
+  .choice[data-existing="true"] .item-fee { color: inherit; max-width: none; }
+  .choice input { margin: 0; inline-size: 15px; block-size: 15px; accent-color: #81532f; }
+  .choice small { display: block; }
+  .item-fee { color: #704426; text-align: right; max-width: 82px; overflow-wrap: anywhere; }
+  .total { border-top: 1px solid #d9cbb9; padding-top: 9px; font-weight: 600; }
+  .total strong { color: #784827; font-size: 17px; text-align: right; }
+  .notice { margin: 7px 0; font-size: 12px; overflow-wrap: anywhere; }
+  .notice:empty { display: none; }
+  footer { justify-content: flex-end; flex-wrap: wrap; margin-top: 13px; }
+  .secondary, .primary {
+    border: 1px solid #bda68c; border-radius: 7px; padding: 6px 12px;
+    background: #fffdf9; color: #5d422d; font-weight: 600;
+  }
+  .secondary:hover { background: #f6ebdc; }
+  .primary { color: #fff; border-color: #744628; background: #744628; }
+  .primary:hover { background: #60391f; }
+  button:disabled { opacity: .67; cursor: default; }
+  .progress { padding: 7px 9px; border: 1px solid #e0d1bc; border-radius: 8px; font-size: 12px; }
+  .progress-head strong { font-weight: 700; }
+  .progress-head button { padding: 2px 6px; font-size: 11px; }
+  .progress .notice { margin: 4px 0 0; font-size: 11px; }
+  .steps { list-style: none; padding: 0; margin: 5px 0 0; display: flex; flex-wrap: wrap; gap: 3px 10px; }
+  .steps li { min-width: 0; display: grid; grid-template-columns: 7px auto; align-items: center; column-gap: 4px; line-height: 1.35; }
+  .steps li::before { content: ""; width: 6px; height: 6px; background: #aa9b8a; border-radius: 50%; }
+  .steps small { grid-column: 2; color: #655548; font-size: 10px; }
+  .steps [data-state="existing"] { color: #666; }
+  .steps [data-state="existing"]::before { background: #999; }
+  .steps [data-state="completed"]::before { background: #3f7658; }
+  .steps [data-state="failed"]::before, .steps [data-state="invalid"]::before { background: #9e3d33; }
+  .steps [data-state="running"]::before { background: #a65c23; animation: progress-pulse 1.35s ease-in-out infinite; }
+  .steps [data-state="queued"]::before { background: #a65c23; }
+  @keyframes progress-pulse { 50% { opacity: .5; } }
+  @media (max-width: 320px) { dialog { padding: 13px; } .choice { gap: 6px; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
+`;
 
 async function logoutServerModel() {
   const response = await chrome.runtime.sendMessage({ type: "SERVER_AUTH_LOGOUT" });
@@ -1623,7 +2256,7 @@ function createPanel() {
       <span id="blih-auth-state" class="blih-auth-state" hidden>未连接</span>
       <details class="blih-menu"><summary aria-label="更多设置">更多</summary><div class="blih-menu-popover">
         <button id="blih-theme" type="button">切换到经典粉蓝</button>
-        <div class="blih-connection-region" tabindex="0"><button id="blih-login" type="button" disabled>一键前往网站连接（支持 30 天 / 长期有效）</button><details><summary>手动粘贴连接码（兜底）</summary><button id="blih-manual">输入连接码</button></details><span class="blih-connection-tip">${CLOSED_ACCOUNT_HINT}</span></div>
+        <div class="blih-connection-region" tabindex="0"><button id="blih-login" type="button" disabled>一键前往网站连接（支持 30 天 / 长期有效）</button><span class="blih-connection-tip">${CLOSED_ACCOUNT_HINT}</span></div>
         <button id="blih-panel-height" type="button">插件高度</button><button id="blih-default-mode" type="button">默认展开 / 收起</button>
         <button id="blih-help" type="button">使用帮助</button><button id="blih-contact" type="button">联系作者</button>
         <span class="blih-menu-version">版本 ${escapeHtml(chrome.runtime.getManifest().version)}</span>
@@ -1640,10 +2273,12 @@ function createPanel() {
       <button id="blih-main-analysis" type="button" role="tab" aria-selected="false" aria-controls="blih-content-panel" data-primary="analysis"><span>专题分析</span><b class="blih-tab-ready" aria-hidden="true">✓</b></button>
       <button id="blih-main-motion" type="button" role="tab" aria-selected="false" aria-controls="blih-content-panel" data-primary="motion"><span>重点动画</span><b class="blih-tab-ready" aria-hidden="true">✓</b></button>
     </div>
+    <div id="blih-analysis-progress-host" hidden></div>
     <div id="blih-content-panel" class="blih-body" role="tabpanel" aria-label="视频阅读内容" aria-live="polite"><span class="blih-status">正在查找可读内容…</span></div>
     <div class="blih-context-bar" hidden><button id="blih-parts" type="button" hidden></button><a id="blih-merged" target="_blank" rel="noopener" hidden>查看已合并专题</a><button id="blih-special" type="button" hidden></button><span class="blih-context-hint"></span></div>
     <div class="blih-reader-footer"><details id="blih-reader-directory"><summary>目录</summary><nav aria-label="当前正文目录"></nav></details><div id="blih-reading-state" class="blih-reading-state" data-state="loading" aria-live="polite" title="正在查找可读内容">正在查找可读内容</div><button id="blih-reader-top" type="button">回到顶部</button></div>
   `;
+  panelAnalysisProgressHost = panel.querySelector("#blih-analysis-progress-host");
   document.body.appendChild(panel);
   window.postMessage({ source: "BLIH_CONTENT", type: "REQUEST_STATE" }, location.origin);
   refreshPanelVideoIdentity();
@@ -1677,9 +2312,9 @@ function createPanel() {
     const action = event.target.closest("[data-reading-guide]")?.dataset.readingGuide;
     if (action === "collect") panel.querySelector("#blih-save-all")?.focus({ preventScroll: true });
     else if (action === "login") beginPanelConnection();
-    else if (action === "inspect" || action === "analyze") openLibrary();
+    else if (action === "inspect") openLibrary();
+    else if (action === "analysis") openCreditAnalysis(event);
   });
-  panel.querySelector("#blih-manual").addEventListener("click", openLoginModal);
   panel.querySelector("#blih-theme").addEventListener("click", () => chrome.storage.local.set({ panelTheme: panel.dataset.theme === "classic" ? "warm-paper" : "classic" }));
   panel.querySelector("#blih-special").addEventListener("click", event => {
     if (event.currentTarget.dataset.action === "login") beginPanelConnection();
@@ -1770,6 +2405,7 @@ async function switchPanelTab(tab, { userInitiated = false, material } = {}) {
   renderContextBar();
   const renderToken = ++panelRenderToken;
   renderReadingNavigation();
+  renderPanelAnalysisProgress();
   panel.classList.remove("blih-no-body");
   const label = tab === "official" ? "分段概要" : tab === "transcript" ? "字幕" : tab === "model" ? "全文梳理" : tab === "motion" ? "重点动画" : "专题分析";
   setReadingState(`正在加载${label}`, "loading");
@@ -2793,16 +3429,6 @@ function materialText(value) {
   return String(parsed?.summary || parsed?.raw?.model_result?.summary || value.content_markdown || value.content || value.summary || "").trim();
 }
 
-function materialOverview(markdown) {
-  // 明确的概要标题取其正文；无结构的原始文本由渲染器兜底。
-  const lines = String(markdown || "").split(/\r?\n/);
-  const start = lines.findIndex(line => /^#{1,6}\s*(?:概要|摘要|总体摘要|总体概要)\s*$/.test(line.trim()));
-  if (start < 0) return /(^|\n)#{1,6}\s/.test(markdown) ? "" : markdown;
-  let end = start + 1;
-  while (end < lines.length && !/^#{1,6}\s/.test(lines[end])) end++;
-  return lines.slice(start + 1, end).join("\n").trim();
-}
-
 // 时间只是机械切分点；保留全部原文与重复时间，不推断章节含义。
 function splitTimedMaterial(value) {
   const original = String(value ?? "");
@@ -2836,27 +3462,35 @@ function renderTimedMaterial(value) {
   return `${parsed.prefix ? `<p class="blih-material-prefix">${escapeHtml(parsed.prefix)}</p>` : ""}${parsed.rows.map(row => `<p class="blih-material-time-row"><button type="button" class="blih-time" data-seek="${row.seconds}" aria-label="播放 ${escapeHtml(row.label)}">${escapeHtml(row.label)}</button><span>${escapeHtml(row.text)}</span></p>`).join("")}`;
 }
 
-function renderMaterialConclusion(conclusion) {
+function materialTimeButton(value, label = "") {
+  const time = BlihReading.transcriptTime(value);
+  if (time === null) return "";
+  const timestamp = formatSeconds(time);
+  return `<button type="button" class="blih-time" data-seek="${time}" aria-label="播放 ${escapeHtml(label)} ${timestamp}">${timestamp}</button>`;
+}
+
+function renderMaterialConclusion(conclusion, transcript) {
   const paragraph = knownProject?.paragraph_summary;
-  const original = materialText(paragraph?.overview) || conclusion.summary || conclusion.content_markdown || "";
-  const sections = paragraph?.outline?.length ? paragraph.outline : conclusion.outline || [];
-  const summary = paragraph?.outline?.length ? globalThis.BlihReading.desktopParagraphOverview(paragraph, original, materialText(paragraph.outline_summary)) : materialOverview(original);
+  const original = paragraph?.overview?.content_markdown || materialText(paragraph?.overview) || conclusion.content_markdown || conclusion.summary || "";
+  const sections = projectReadingChapters(conclusion.outline);
   const source = value => value === "bilibili" ? "B站" : value === "project" ? "项目生成" : "已保存内容";
   const overviewSource = paragraph?.overview_source || conclusion.summary_source || (conclusion.source?.includes("bilibili") ? "bilibili" : "");
   const outlineSource = paragraph?.outline_source || overviewSource;
-  const timestamp = (value, label) => {
-    if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0) return "";
-    return `<button type="button" class="blih-time" data-seek="${Number(value)}" aria-label="播放 ${escapeHtml(label || "")} ${formatSeconds(value)}">${formatSeconds(value)}</button>`;
-  };
   const outline = sections.map(section => {
     const parts = Array.isArray(section.part_outline) ? section.part_outline : [];
-    const header = `${timestamp(section.timestamp, section.title)}<span>${escapeHtml(section.title || "未命名章节")}</span>`;
-    if (!parts.length) return `<h3 class="blih-material-time-row">${header}</h3>`;
-    const rows = parts.map(part => `<p class="blih-material-time-row">${timestamp(part.timestamp, part.content)}<span>${escapeHtml(part.content || "")}</span></p>`).join("");
+    const header = `${materialTimeButton(section.timestamp, section.title)}<span>${escapeHtml(section.title || "未命名章节")}</span>`;
+    if (!parts.length) return `<h3 class="blih-material-time-row blih-material-title">${header}</h3>`;
+    const rows = parts.map(part => `<p class="blih-material-time-row">${materialTimeButton(part.timestamp, part.content)}<span>${escapeHtml(part.content || "")}</span></p>`).join("");
     return `<details class="blih-material-chapter"><summary class="blih-material-time-row blih-material-heading">${header}</summary>${rows}</details>`;
   }).join("");
-  const timed = !outline ? renderTimedMaterial(original) : "";
-  return `<div class="blih-reader-document">${timed ? `<h2>时间分段</h2><p class="blih-reader-meta">来源：${source(overviewSource)} · 按原文时间分行</p>${timed}` : summary ? `<h2>总体摘要</h2><p class="blih-reader-meta">来源：${source(overviewSource)}</p>${readerMarkdown(summary)}` : ""}${outline ? `<h2>时间章节</h2><p class="blih-reader-meta">来源：${source(outlineSource)}</p><div class="blih-material-outline">${outline}</div>` : ""}${original && !summary && !outline && !timed ? `<details class="blih-original-summary"><summary>查看原始摘要全文 · ${source(overviewSource)}</summary>${readerMarkdown(original)}</details>` : ""}${!summary && !outline && !original ? readerMarkdown(formatOfficialConclusion(conclusion)) : ""}</div>`;
+  const timed = !transcript && !outline ? renderTimedMaterial(original) : "";
+  const summary = original ? `<details class="blih-original-summary"><summary>查看原始摘要全文 · ${source(overviewSource)}</summary>${timed ? `<p class="blih-reader-meta">按原文时间分行</p>${timed}` : readerMarkdown(original)}</details>` : "";
+  const extra = materialText(paragraph?.outline_summary);
+  const extraSummary = !outline && extra && extra !== original
+    ? `<details class="blih-original-summary"><summary>查看原有章节说明 · ${source(outlineSource)}</summary>${readerMarkdown(extra)}</details>` : "";
+  const body = outline ? `<h2>时间章节</h2><p class="blih-reader-meta">来源：${source(outlineSource)}</p><div class="blih-material-outline">${outline}</div>`
+    : transcript ? `<h2>${transcript.groups.length ? "暂无时间章节，按分钟查看原话" : "字幕原文"}</h2>${renderTranscriptSearch(transcript)}` : "";
+  return `<div class="blih-reader-document">${body}${summary}${extraSummary}${!body && !summary && !extraSummary ? readerMarkdown(formatOfficialConclusion(conclusion)) : ""}</div>`;
 }
 
 async function loadAndRenderOfficialConclusion(force = false, renderToken = panelRenderToken, material) {
@@ -2877,8 +3511,12 @@ async function loadAndRenderOfficialConclusion(force = false, renderToken = pane
     refreshPartsButton(bvid, { allowFetch: conclusion.reading_source !== "课代表服务器" }).catch(() => {});
     if (renderRestriction(knownProject, "paragraph", renderToken)) return;
     rememberReadableMaterial("official", Boolean(conclusion.has_conclusion));
-    if (conclusion.has_conclusion) setBodyHtml(renderMaterialConclusion(conclusion), false, renderToken);
-    else setBody(formatOfficialConclusion(conclusion), true, renderToken);
+    const hasChapters = projectReadingChapters(conclusion.outline).length;
+    const stored = !hasChapters && storedTranscriptPayload(knownProject?.transcript);
+    const transcript = stored ? prepareTranscriptSearch(stored) : null;
+    if (conclusion.has_conclusion || transcript) {
+      if (setBodyHtml(renderMaterialConclusion(conclusion, transcript), false, renderToken) && transcript) bindTranscriptSearch(transcript);
+    } else setBody(formatOfficialConclusion(conclusion), true, renderToken);
     const source = conclusion.reading_source || (conclusion.source?.startsWith("library-") ? "课代表服务器" : "B站公共资料");
     setReadingState(conclusion.has_conclusion ? `${source} · 分段概要已加载${conclusion.server_read_note ? ` · ${conclusion.server_read_note}` : ""}` : `${source} · 暂无可用分段概要${conclusion.server_read_note ? ` · ${conclusion.server_read_note}` : ""}`, conclusion.has_conclusion ? "success" : "empty");
     // 1B：AI 总结失败且有诊断信息时，正文末尾挂一个「诊断详情」按钮 → 弹窗
@@ -2903,19 +3541,12 @@ function storedTranscriptPayload(transcript) {
   const text = typeof transcript.content_text === "string" ? transcript.content_text : "";
   let segments = transcript.segments_json;
   try { if (typeof segments === "string") segments = JSON.parse(segments); } catch { segments = null; }
-  const rows = Array.isArray(segments) ? segments.map(item => {
+  const rows = Array.isArray(segments) ? segments.filter(item => {
     const value = item?.text ?? item?.content;
-    if (typeof value !== "string" || !value.trim()) return null;
-    const raw = item.start ?? item.from ?? item.timestamp;
-    let time = typeof raw === "number" || (typeof raw === "string" && raw.trim()) ? Number(raw) : null;
-    if (!Number.isFinite(time) || time < 0) {
-      const parsed = typeof raw === "string" && /^\d{1,3}:\d{2}(?::\d{2})?$/.test(raw) ? splitTimedMaterial(raw).rows[0] : null;
-      time = parsed?.seconds ?? null;
-    }
-    return { text: value, start: time };
-  }).filter(Boolean) : [];
+    return typeof value === "string" && value.trim();
+  }) : [];
   if (!text.trim() && !rows.length) return null;
-  return { subtitle_text: text, subtitle_segments: rows, reading_source: "课代表服务器", server_transcript: true };
+  return { subtitle_text: text, subtitle_segments: rows, reading_source: "课代表服务器" };
 }
 
 async function readBiliTranscriptForPage(bvid, page) {
@@ -2942,25 +3573,89 @@ async function readBiliTranscriptForPage(bvid, page) {
 
 async function loadReadableTranscript(bvid, page) {
   let note = "";
+  let chapters = [];
   try {
     const project = await loadProjectDetailForPanel(bvid);
     knownProject = project;
+    chapters = projectReadingChapters();
     const stored = storedTranscriptPayload(project?.transcript);
-    if (stored) return stored;
+    if (stored) return { ...stored, chapters: chapters.length ? chapters : currentPublicChapters() };
     note = "服务器暂无字幕，仅读当前B站公共资料";
   } catch (error) {
     if (error.readingCancelled || error.code === "CREATOR_BLOCKED") throw error;
     if (error.status !== 404 && !error.materialMismatch) throw error;
     note = error.materialMismatch ? "服务器资料分P不匹配，仅读当前P的B站公共资料" : "服务器尚未收录或当前不可见，仅读当前B站公共资料";
   }
-  return readPublicPanelTranscript(bvid, page, note);
+  return readPublicPanelTranscript(bvid, page, note, chapters);
 }
 
-async function readPublicPanelTranscript(bvid, page, note) {
+function projectReadingChapters(publicOutline) {
+  if (knownProject?.safety_refusals?.paragraph) return [];
+  const saved = BlihReading.storedReadingChapters(knownProject?.paragraph_summary, knownProject?.quick_summary);
+  return saved.length ? saved : BlihReading.readingChapters(publicOutline);
+}
+
+function currentPublicChapters() {
+  if (!sameCollectionIdentity(collectionOfficialFact)) return [];
+  return BlihReading.readingChapters(collectionOfficialFact.result?.outline);
+}
+
+async function readPublicPanelTranscript(bvid, page, note, chapters = []) {
   if (bvid !== getBvid() || page !== getPageNumber()) return null;
   const payload = await readBiliTranscriptForPage(bvid, page);
   if (payload?.page_number && Number(payload.page_number) !== page) throw new Error("B站返回了其它分P字幕，未作当前P替代。");
-  return { ...payload, reading_source: "B站公共资料", server_read_note: note };
+  return { ...payload, chapters: chapters.length ? chapters : currentPublicChapters(), reading_source: "B站公共资料", server_read_note: note };
+}
+
+function prepareTranscriptSearch(payload) {
+  const groups = BlihReading.groupTranscript(payload.subtitle_segments || [], payload.chapters);
+  return { groups, original: BlihReading.transcriptOriginal(groups, payload.subtitle_text) };
+}
+
+function renderTranscriptRows(rows) {
+  return rows.map(row => `<p class="blih-transcript-row">${materialTimeButton(row.time) || '<span aria-label="无可用时间"></span>'}<span>${escapeHtml(row.text)}</span></p>`).join("");
+}
+
+function renderTranscriptResults(result, searching, hasGroups) {
+  const groups = result.groups.map(group => {
+    const rows = result.expand ? renderTranscriptRows(group.rows) : "";
+    return `<details class="blih-transcript-group" data-transcript-group="${group.id}"${result.expand ? " open" : ""}><summary>${materialTimeButton(group.start)}<span>${escapeHtml(group.title)}</span><small>${group.rows.length} 条</small></summary><div class="blih-transcript-rows">${rows}</div></details>`;
+  }).join("");
+  const raw = result.original ? `<div class="blih-material-prefix">${escapeHtml(result.original)}</div>` : "";
+  const original = raw && hasGroups
+    ? `<details class="blih-original-summary"${searching ? " open" : ""}><summary>查看完整字幕原文</summary>${raw}</details>` : raw;
+  const count = searching && (result.count || raw)
+    ? `<p class="blih-transcript-count">${result.count ? `${result.count} 条匹配` : ""}${raw ? `${result.count ? " · " : ""}完整原文有匹配` : ""}</p>` : "";
+  return count + (groups || original ? groups + original : `<p>${searching ? "没有匹配的原话。" : "当前来源暂无可用字幕。"}</p>`);
+}
+
+function renderTranscriptSearch(transcript) {
+  const result = BlihReading.searchTranscript(transcript.groups, transcript.original, "");
+  const results = renderTranscriptResults(result, false, transcript.groups.length);
+  if (!transcript.groups.length && !transcript.original) return results;
+  return `<div class="blih-transcript-reader"><input class="blih-transcript-search" type="search" aria-label="搜索字幕原话" placeholder="搜索字幕原话"><div class="blih-transcript-results">${results}</div></div>`;
+}
+
+function bindTranscriptSearch(transcript) {
+  const search = panel.querySelector(".blih-transcript-search");
+  const results = panel.querySelector(".blih-transcript-results");
+  if (!search || !results) return;
+  let groups = transcript.groups;
+  search.addEventListener("input", () => {
+    const result = BlihReading.searchTranscript(transcript.groups, transcript.original, search.value);
+    groups = result.groups;
+    results.innerHTML = renderTranscriptResults(result, Boolean(search.value.trim()), transcript.groups.length);
+  });
+  results.addEventListener("toggle", event => {
+    const id = event.target.dataset.transcriptGroup;
+    if (id === undefined) return;
+    const rows = event.target.querySelector(".blih-transcript-rows");
+    if (!event.target.open) rows.replaceChildren();
+    else if (!rows.hasChildNodes()) {
+      const group = groups.find(item => item.id === Number(id));
+      if (group) rows.innerHTML = renderTranscriptRows(group.rows);
+    }
+  }, true);
 }
 
 async function loadAndRenderTranscript(renderToken = panelRenderToken, material) {
@@ -2972,18 +3667,13 @@ async function loadAndRenderTranscript(renderToken = panelRenderToken, material)
   try {
     const payload = material ?? await loadReadableTranscript(bvid, page);
     if (renderToken !== panelRenderToken || activePanelTab !== "transcript" || bvid !== getBvid() || page !== getPageNumber() || !payload) return null;
-    const segments = payload.subtitle_segments || [];
-    const rows = segments.map(item => {
-      const raw = item.start ?? item.from;
-      const valid = raw !== null && raw !== undefined && raw !== "" && Number.isFinite(Number(raw)) && Number(raw) >= 0;
-      return `<p class="blih-transcript-row">${valid ? `<button type="button" class="blih-time" data-seek="${Number(raw)}">${formatSeconds(raw)}</button>` : '<span aria-label="无可用时间"></span>'}<span>${escapeHtml(item.text || item.content || "")}</span></p>`;
-    }).join("");
-    const fullText = payload.subtitle_text || "";
-    const original = payload.server_transcript && rows && fullText ? `<details class="blih-original-summary"><summary>查看服务器字幕原文</summary><div class="blih-material-prefix">${escapeHtml(fullText)}</div></details>` : "";
-    setBodyHtml(`<div class="blih-reader-document">${rows || (fullText ? `<div class="blih-material-prefix">${escapeHtml(fullText)}</div>` : '<p>当前来源暂无可用字幕。</p>')}${original}</div>`, false, renderToken);
-    rememberReadableMaterial("transcript", Boolean(segments.length || fullText.trim()));
-    const count = segments.length ? `${segments.length}条` : fullText ? `纯文本${fullText.length}字` : "暂无字幕";
-    setReadingState(`${payload.reading_source} · ${count}${payload.server_read_note ? ` · ${payload.server_read_note}` : ""}`, segments.length || fullText ? "success" : "empty");
+    const transcript = prepareTranscriptSearch(payload);
+    if (setBodyHtml(`<div class="blih-reader-document">${renderTranscriptSearch(transcript)}</div>`, false, renderToken)) bindTranscriptSearch(transcript);
+    const lines = transcript.groups.reduce((total, group) => total + group.rows.length, 0);
+    const available = Boolean(lines || transcript.original);
+    rememberReadableMaterial("transcript", available);
+    const count = lines ? `${lines}条` : transcript.original ? `纯文本${transcript.original.length}字` : "暂无字幕";
+    setReadingState(`${payload.reading_source} · ${count}${payload.server_read_note ? ` · ${payload.server_read_note}` : ""}`, available ? "success" : "empty");
     updatePanelBodyCollapse();
     return payload;
   } catch (error) {
@@ -3421,6 +4111,9 @@ function watchUrlChange() {
       currentBvid = nextBvid;
       currentPageNumber = nextPage;
       destroyMotionEmbed();
+      clearPanelAnalysis();
+      panelAnalysisProgressHost = null;
+      panelProgressView = null;
       ++readerIdentityEpoch;
       ++panelRenderToken;
       projectDetailLoader.clear();
@@ -3906,8 +4599,9 @@ async function batchCheckExistingSilent() {
 
 
 function refreshReaderIdentity(changes, area) {
-  if (area !== "local" || !(changes.serverToken || changes.serverTokenExpiresAt || changes.serverAuthorizationKind || changes.serverUrl)) return;
+  if (area !== "local" || !(changes.serverToken || changes.serverTokenExpiresAt || changes.serverTokenNeverExpires || changes.serverAuthorizationKind || changes.serverUrl)) return;
   destroyMotionEmbed();
+  clearPanelAnalysis();
   ++readerIdentityEpoch;
   collectionServerFact = null;
   knownProject = null;
@@ -3933,6 +4627,7 @@ function refreshReaderIdentity(changes, area) {
 }
 chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && changes.serverReconnectRequired?.newValue) {
+    clearPanelAnalysis();
     connectionWarning = "插件连接已失效，请重新连接。";
     setReadingState(lastReadingMessage, lastReadingKind);
   }
@@ -3940,6 +4635,8 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   refreshReaderIdentity(changes, area);
 });
 window.addEventListener("pagehide", destroyMotionEmbed);
+window.addEventListener("pagehide", clearPanelAnalysis);
+window.addEventListener("focus", () => { if (panel?.isConnected) refreshPanelAuthState().catch(() => {}); });
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", boot, { once: true });

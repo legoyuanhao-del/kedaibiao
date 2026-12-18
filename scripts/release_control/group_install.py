@@ -11,6 +11,8 @@ from pathlib import Path
 CONTROL=Path('/var/lib/bili-release-channel')
 INSTALL=Path('/usr/local/libexec/bili-release-channel')
 RR=Path('/home/ubuntu/bili-learning-hub-releases')
+BACKUP_ROOTS=tuple(Path('/var/backups')/name for name in ('bili-db-pre-release-v2','bili-release-full-v2'))
+SHARING_SCHEMA='bili-release-backup-sharing/v1'
 TARGETS={'root_entry.py':INSTALL/'root_entry.py','release_channel.py':INSTALL/'release_channel.py',
          'release_protection.py':INSTALL/'release_protection.py','release_remote_v2.sh':INSTALL/'release_remote_v2.sh',
          'policy.json':CONTROL/'policy.json','full-operations-pins.json':CONTROL/'full-operations-pins.json'}
@@ -62,6 +64,23 @@ def verify_group(files):
     need(("PROTECTION_SHA='"+sha(raw['release_protection.py'])+"'").encode() in raw['release_channel.py'],'INSTALL_HELPER_PIN')
     need(("V2_REMOTE_SHA='"+sha(raw['release_remote_v2.sh'])+"'").encode() in raw['release_channel.py'],'INSTALL_SHELL_PIN')
     return raw
+def verify_backup_reader(files):
+    marker = "SHARING_READER = '" + SHARING_SCHEMA + "'"
+    for base in BACKUP_ROOTS:
+        for stage in ('.deduplication-file','.deduplication-split','.deduplication-retiring'):
+            need(not os.path.lexists(base/stage), 'INSTALL_SHARED_BACKUPS_PENDING')
+        p = base/'deduplication.json'
+        if not os.path.lexists(p):
+            continue
+        need(p.lstat().st_size <= 16*1024**2, 'INSTALL_SHARED_BACKUPS_LIMIT')
+        state = json.loads(regular(p))
+        need(state['schema'] == SHARING_SCHEMA and state['phase'] == 'ready',
+             'INSTALL_SHARED_BACKUPS_PENDING')
+        if state['files']:
+            helper = files['release_protection.py']
+            need(helper is not None and marker.encode() in base64.b64decode(helper['data'], validate=True),
+                 'INSTALL_SHARED_BACKUPS_READER')
+
 def apply_files(files):
     # Root dispatcher goes last. Both dispatcher and worker locks stay held.
     order=[k for k in TARGETS if k!='root_entry.py']+['root_entry.py']
@@ -74,7 +93,7 @@ def adopt(request,expected,current_sha,files):
     need(os.geteuid()==0 and str(uuid.UUID(request))==request,'INSTALL_ROOT_REQUEST')
     verify_group(files)
     with locked():
-        check_idle(expected);before=snapshot()
+        check_idle(expected);verify_backup_reader(files);before=snapshot()
         need({k:v['sha256'] if v else None for k,v in before.items()}==current_sha,'INSTALL_CAS_CHANGED')
         folder=CONTROL/'adoption-backups'/request
         folder.mkdir(mode=0o700,parents=True,exist_ok=False)
@@ -93,6 +112,7 @@ def restore(request):
         observed=snapshot()
         need(record['phase'] in ('adopted','prepared'),'INSTALL_RESTORE_PHASE')
         need(all(observed[k] in (record['before'][k],record['after'][k]) for k in TARGETS),'INSTALL_RESTORE_CHANGED')
+        verify_backup_reader(record['before'])
         apply_files(record['before']);need(snapshot()==record['before'],'INSTALL_RESTORE_VERIFY')
         record['phase']='restored';atomic(path,json.dumps(record).encode(),0o600)
         return {'phase':'restored','requestId':request}

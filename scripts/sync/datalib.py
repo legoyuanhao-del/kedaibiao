@@ -15,7 +15,7 @@
 
 真实结构依据（第四轮复核后固定，见报告《第四轮返修报告》）：
 - 采用的业务基线：phase1 工作树 HEAD `a01baf1e`（已发布后台基线 `55e64ecb`），
-  建表语句见 `server/app/core/database.py`（86 张业务表，含 stage4_schema 与检索索引）。
+  建表语句见 `server/app/core/database.py`（含短信限流后 87 张合同表）。
 - 本机 `data/app.db`（2026-11-03 旧库，66 张表）只是开发样本，**不是**现役证据；
   它缺 `admin_sessions`、`account_email_changes`、`account_security_operations`、
   `account_username_claims`、`ledger_entries`、`ledger_holds`、`login_attempts`。
@@ -113,7 +113,7 @@ CATEGORIES = [
         "tables": [
             "jobs", "job_typed_extraction_states", "backfill_state", "bv_merge_state",
             "video_merge_map", "video_part_dispositions", "sessions", "admin_sessions",
-            "login_attempts",
+            "login_attempts", "phone_auth_attempts",
             "admin_review_items", "content_review_items", "content_review_votes",
             "content_review_actions", "j21_review_items", "j21_review_item_candidates",
             "knowledge_point_review_batches", "migration_batches", "migration_items",
@@ -139,7 +139,7 @@ SENSITIVE_TABLES = frozenset({
     "users", "credit_transactions", "ledger_entries", "ledger_holds",
     "extension_authorizations", "admin_trusted_sources", "account_audit",
     "account_email_changes", "account_security_operations", "account_username_claims",
-    "sessions", "admin_sessions", "login_attempts",
+    "sessions", "admin_sessions", "login_attempts", "phone_auth_attempts",
 })
 
 # ---------------------------------------------------------------------------
@@ -199,7 +199,7 @@ CONTENT_ROW_FILTER = {
 # 采用的业务基线（写进导出清单，便于对账"按哪一版规则/结构"）
 BASELINE_COMMIT = "a01baf1e"
 BASELINE_RELEASE = "55e64ecb"
-BASELINE_TABLE_COUNT = 86
+BASELINE_TABLE_COUNT = 87
 LIBRARY_INDEX_TABLES = frozenset({
     "library_index", "library_index_changes", "library_static_state", "library_transcript_search",
 })
@@ -242,6 +242,14 @@ def assert_contract_covered(con: sqlite3.Connection, allow_partial: bool = False
             "数据库出现未纳入数据合同的表，拒绝同步（先补 datalib.CATEGORIES）: "
             + ", ".join(audit["unknown"]))
     missing = list(audit["absent"])
+    # 手机登录之前的完整快照没有限流表和两个用户字段。迁移了一半的库不能当作旧版。
+    if "users" in audit["present"]:
+        identity = {"phone_identity_hash", "phone_masked"}
+        columns = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+        if not columns.intersection(identity) and "phone_auth_attempts" in missing:
+            missing.remove("phone_auth_attempts")
+        elif not identity.issubset(columns) or "phone_auth_attempts" in missing:
+            raise ContractDrift("手机登录结构不完整，拒绝同步")
     # A fully pre-index snapshot remains restorable. An incomplete index
     # schema is not a legitimate older snapshot.
     if LIBRARY_INDEX_TABLES.issubset(missing):

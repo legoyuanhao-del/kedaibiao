@@ -6,7 +6,8 @@ imported by the pinned root and worker; the compatibility names at the bottom
 only implement the existing ledger/free-space interface, not a backup engine.
 """
 import argparse
-from contextlib import contextmanager, closing
+from collections import Counter, defaultdict
+from contextlib import contextmanager, closing, ExitStack
 import fcntl
 import hashlib
 import importlib.util
@@ -39,6 +40,14 @@ M = 1024**2
 SCHEMA = 'bili-release-channel/v2'
 NAME = re.compile(r'release-[A-Za-z0-9][A-Za-z0-9._-]{0,119}')
 HEX = re.compile('[a-f0-9]{64}')
+SHARING = 'deduplication.json'
+SHARING_SCHEMA = 'bili-release-backup-sharing/v1'
+SHARING_READER = 'bili-release-backup-sharing/v1'
+SHARING_OWNER = 0
+SHARING_STAGE = '.deduplication-file'
+SHARING_SPLIT = '.deduplication-split'
+SHARING_RETIRED = '.deduplication-retiring'
+SQLITE_SIDECARS = ('-wal', '-shm', '-journal')
 
 
 def need(ok, code):
@@ -83,6 +92,8 @@ def file_pin(path):
 def json_limit(path):
     # Register the new full point before retiring the oldest verified point.
     # Only this index needs room for all three sets of per-file digests.
+    if path in (SQL_ROOT/SHARING, FULL_ROOT/SHARING):
+        return 16*M
     return 8*M if path == FULL_ROOT/'registry.json' else 4*M
 
 
@@ -198,7 +209,11 @@ def sqlite_snapshot(source, target, binding):
     record = target.with_suffix('.json')
     if record.exists():
         r = read(record)
-        need(r['binding'] == binding and r['file'] == file_pin(target), 'SNAPSHOT_BINDING_CHANGED')
+        need(r['binding'] == binding, 'SNAPSHOT_BINDING_CHANGED')
+        if target.parent.parent == SQL_ROOT:
+            verify_registered_snapshot(target, r)
+        else:
+            need(r['file'] == file_pin(target), 'SNAPSHOT_BINDING_CHANGED')
         integrity(target)
         return r
     need(not target.exists(), 'SNAPSHOT_UNATTESTED')
@@ -253,12 +268,12 @@ def save_phase(q, action, record, phase):
 def verify_snapshot(q, action, record):
     s = record['snapshot']
     p = action_root(q, action) / 'app.db'
-    need(s['file'] == file_pin(p), 'SNAPSHOT_CHANGED')
+    verify_registered_snapshot(p, s)
     need(read(p.with_suffix('.json')) == s, 'SNAPSHOT_RECEIPT_CHANGED')
     need(s['binding'] == record['binding'] and s['integrity'] == 'ok', 'SNAPSHOT_WRONG_REQUEST')
     if q['protection']['mode'] == 'full':
         full = action_root(q, action, 'full')
-        need(tree_manifest(full / 'point') == record['full']['files'], 'FULL_FILES_CHANGED')
+        need(backup_manifest(FULL_ROOT, full/'point') == record['full']['files'], 'FULL_FILES_CHANGED')
 
 
 def tree_manifest(root):
@@ -293,7 +308,7 @@ def full_checkpoint(q, action):
     receipt = base/'complete.json'
     if receipt.exists():
         r = read(receipt)
-        need(r['binding'] == identity(q, action) and r['files'] == tree_manifest(base/'point'), 'FULL_REPLAY_CHANGED')
+        need(r['binding'] == identity(q, action) and r['files'] == backup_manifest(FULL_ROOT, base/'point'), 'FULL_REPLAY_CHANGED')
         return r
     # All imported source remains fixed and no unverified-mount escape is used.
     oldpath = sys.path[:]
@@ -398,6 +413,15 @@ def verify_result(q, action, success):
 def allocate(q, action):
     """Root dispatcher only: precreate exactly this request's private output."""
     need(os.geteuid() == 0, 'ALLOCATION_ROOT_REQUIRED')
+    for base in (SQL_ROOT, FULL_ROOT):
+        state = sharing_state(base)
+        need(state['phase'] == 'ready' and not os.path.lexists(base/SHARING_RETIRED)
+             and not os.path.lexists(base/SHARING_SPLIT)
+             and not os.path.lexists(base/SHARING_STAGE), 'SHARING_MAINTENANCE_PENDING')
+        if state['files'] and (base/'retirement.json').exists():
+            key = read(base/'retirement.json', 0)['entry']
+            need(os.path.lexists(base/key) or not any(Path(rel).parts[0] == key for rel in state['files']),
+                 'SHARING_RETENTION_PENDING')
     if action not in ('activate','rollback'): return
     for kind in (['sqlite','full'] if q['protection']['mode']=='full' else ['sqlite']):
         base = SQL_ROOT if kind=='sqlite' else FULL_ROOT
@@ -441,7 +465,10 @@ def finalize_retention():
     need(os.geteuid()==0 and lt_publication_reservation()['active'] is None,'RETENTION_BUSY')
     result={}
     for base,keep in ((SQL_ROOT,5),(FULL_ROOT,2)):
-        protected_entries(base);result[base.name]=rotate(base,keep)
+        protected_entries(base)
+        result[base.name] = rotate(base, keep)
+        if sharing_state(base)['enabled']:
+            merge_sharing(base, keep)
     return result
 
 
@@ -466,8 +493,23 @@ def rotate(base, keep):
                 atomic(redo,{'entry':key,'beforeSha256':digest(e),'phase':'retired'})
             else:
                 need(registry['entries'][key]==e,'RETENTION_REDO_CHANGED')
+                staged = base/SHARING_RETIRED
+                if os.path.lexists(staged):
+                    need(not e.get('legacy') and e['path'] == str(base/key)
+                         and not os.path.lexists(e['path']), 'SHARING_RETIREMENT_STAGE')
+                    sharing_directory(staged, base.stat().st_dev)
+                    shutil.rmtree(staged)
+                    sync_dir(base)
                 if not os.path.lexists(e['path']):_finish_retirement(base,registry,key,e)
+        pending = read(redo,0)
+        if pending['phase'] == 'retired':
+            key = pending['entry']
+            need(key not in registry['entries'] and not os.path.lexists(base/key)
+                 and any(x['entry'] == key and x['evidenceSha256'] == pending['beforeSha256']
+                         for x in registry['retired']), 'RETENTION_REDO_UNKNOWN')
+            forget_sharing(base, key)
     candidates=rotation_plan(registry['entries'],keep)
+    shares = BackupSharing(base)
     # All candidates checked before first deletion. Legacy imported single files
     # have a distinct flag and never authorize deleting their parent directory.
     for key in candidates:
@@ -476,13 +518,23 @@ def rotate(base, keep):
             need(base==SQL_ROOT and p.name.startswith('app-pre-') and p.suffix=='.db' and p.parent.parent==LEGACY_ROOT and p.parent.name.startswith('bili-db-pre-release-'), 'LEGACY_SNAPSHOT_BOUNDARY')
             need(file_pin(p)==e['pin'], 'RETENTION_FILE_CHANGED')
         else:
-            need(p.parent==base and p.name==key and tree_manifest(p)==e['files'], 'RETENTION_TREE_CHANGED')
+            need(p.parent==base and p.name==key and backup_manifest(base,p,shares)==e['files'], 'RETENTION_TREE_CHANGED')
     for key in candidates:
         e=registry['entries'][key];p=Path(e['path'])
         atomic(base/'retirement.json',{'entry':key,'before':e,'phase':'checked'})
-        if e.get('legacy'):p.unlink()
-        else:shutil.rmtree(p)
+        if e.get('legacy'):
+            p.unlink()
+        elif any(Path(rel).parts[0] == key for rel in shares.rows):
+            staged = base/SHARING_RETIRED
+            need(not os.path.lexists(staged), 'SHARING_RETIREMENT_STAGE')
+            os.rename(p, staged)
+            sync_dir(base)
+            shutil.rmtree(staged)
+            sync_dir(base)
+        else:
+            shutil.rmtree(p)
         _finish_retirement(base,registry,key,e)
+        forget_sharing(base,key)
     return candidates
 
 
@@ -574,7 +626,588 @@ def lt_joint_budget(owner,cfg):
 def lt_budget_facts(exc): return getattr(exc,'longterm_budget',None)
 
 
+def sharing_state(base):
+    path = base/SHARING
+    if not os.path.lexists(path):
+        return {'schema': SHARING_SCHEMA, 'enabled': False, 'phase': 'ready', 'files': {}}
+    dev = plain_path(base).stat().st_dev
+    sharing_directory(base, dev)
+    st = plain_path(path, SHARING_OWNER).stat()
+    need(stat.S_ISREG(st.st_mode) and st.st_dev == dev and st.st_gid == GID and stat.S_IMODE(st.st_mode) == 0o640
+         and st.st_nlink == 1, 'SHARING_RECORD_BOUNDARY')
+    value = read(path, SHARING_OWNER)
+    need(type(value) is dict and set(value) == {'schema', 'enabled', 'phase', 'files'}
+         and value['schema'] == SHARING_SCHEMA and type(value['enabled']) is bool
+         and value['phase'] in ('ready', 'merge', 'split')
+         and type(value['files']) is dict, 'SHARING_RECORD')
+    return value
+
+
+def save_sharing(base, state):
+    path = base/SHARING
+    pending = path.with_suffix('.json.next')
+    need(os.geteuid() == 0, 'SHARING_ROOT')
+    dev = plain_path(base).stat().st_dev
+    sharing_directory(base, dev)
+    if os.path.lexists(pending):
+        s = plain_path(pending, SHARING_OWNER).stat()
+        # Only a root-owned, private write that never became the active record.
+        need(stat.S_ISREG(s.st_mode) and s.st_dev == dev and s.st_nlink == 1
+             and not s.st_mode & 0o027, 'SHARING_RECORD_TEMP')
+        pending.unlink()
+    raw = canonical(state)
+    need(len(raw) <= json_limit(path), 'SHARING_RECORD_SIZE')
+    fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as f:
+        os.fchown(f.fileno(), SHARING_OWNER, GID)
+        os.fchmod(f.fileno(), 0o640)
+        f.write(raw)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(pending, path)
+    sync_dir(base)
+
+
+def sharing_directory(path, dev):
+    s = path.lstat()
+    need(stat.S_ISDIR(s.st_mode) and s.st_dev == dev and s.st_uid == SHARING_OWNER
+         and s.st_gid == GID and stat.S_IMODE(s.st_mode) in (0o750, 0o700), 'SHARING_DIRECTORY_BOUNDARY')
+
+
+def sharing_name(base, rel):
+    p = Path(rel)
+    parts = p.parts
+    need(len(parts) >= 2 and not p.is_absolute() and str(p) == rel and '..' not in parts
+         and re.fullmatch(r'[0-9a-f-]{36}-(activate|rollback)', parts[0]), 'SHARING_PATH')
+    if base == SQL_ROOT:
+        need(parts[1:] == ('app.db',), 'SHARING_SQLITE_PATH')
+    else:
+        need(base == FULL_ROOT and parts[1] == 'point' and len(parts) > 2
+             and full_payload(str(Path(*parts[2:]))), 'SHARING_FULL_PATH')
+    return parts[0]
+
+
+def full_payload(rel):
+    return rel not in ('manifest.json', 'meta.json') and not rel.endswith(SQLITE_SIDECARS)
+
+
+def sqlite_quiet(path):
+    for suffix in SQLITE_SIDECARS:
+        sidecar = path.with_name(path.name+suffix)
+        if os.path.lexists(sidecar):
+            st = sidecar.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_size:
+                return False
+    return True
+
+
+def sharing_stat(path, dev, modes=(0o440, 0o640)):
+    s = path.lstat()
+    need(stat.S_ISREG(s.st_mode) and s.st_dev == dev and s.st_uid == SHARING_OWNER
+         and s.st_gid == GID and stat.S_IMODE(s.st_mode) in modes, 'SHARING_FILE_BOUNDARY')
+    return s
+
+
+def inode_id(s):
+    return [s.st_dev, s.st_ino]
+
+
+def sharing_stamp(s):
+    return (*inode_id(s), s.st_mode, s.st_uid, s.st_gid, s.st_size,
+            s.st_nlink, s.st_mtime_ns, s.st_ctime_ns)
+
+
+def sharing_content(path, expected):
+    h = hashlib.sha256()
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as f:
+        need(sharing_stamp(os.fstat(f.fileno())) == sharing_stamp(expected), 'SHARING_FILE_CHANGED')
+        for data in iter(lambda: f.read(M), b''):
+            h.update(data)
+        need(sharing_stamp(os.fstat(f.fileno())) == sharing_stamp(path.lstat())
+             == sharing_stamp(expected), 'SHARING_FILE_CHANGED')
+    return {'sha256': h.hexdigest(), 'bytes': expected.st_size}
+
+
+class BackupSharing:
+    def __init__(self, base, state=None, transition=False):
+        self.base = base
+        self.state = sharing_state(base) if state is None else state
+        need(transition or self.state['phase'] == 'ready', 'SHARING_MAINTENANCE_PENDING')
+        self.rows = self.state['files']
+        self.dev = plain_path(base).stat().st_dev if self.rows else None
+        self.stats = {}
+        self.content = {}
+        self.directories = set()
+        identities = Counter()
+        for rel, row in self.rows.items():
+            s = self.stat(rel)
+            need(set(row) == {'old', 'live', 'content', 'snapshotReceiptSha256'}
+                 and (row['old'] == row['live'] or transition)
+                 and inode_id(s) in (row['old'], row['live'])
+                 and row['content']['bytes'] == s.st_size, 'SHARING_INODE_CHANGED')
+            self.stats[rel] = s
+            identities[tuple(inode_id(s))] += 1
+        for s in self.stats.values():
+            count = identities[tuple(inode_id(s))]
+            need(s.st_nlink == count and (count == 1 or stat.S_IMODE(s.st_mode) == 0o440),
+                 'SHARING_LINK_SCOPE')
+        self.identities = identities
+
+    def stat(self, rel):
+        sharing_name(self.base, rel)
+        p = self.base/rel
+        for parent in p.parents:
+            if parent in self.directories:
+                break
+            sharing_directory(parent, self.dev)
+            self.directories.add(parent)
+            if parent == self.base:
+                break
+        return sharing_stat(p, self.dev)
+
+    def checked_content(self, rel):
+        s = self.stats[rel]
+        stamp = sharing_stamp(s)
+        if stamp not in self.content:
+            self.content[stamp] = sharing_content(self.base/rel, s)
+        need(self.content[stamp] == self.rows[rel]['content'], 'SHARING_CONTENT_CHANGED')
+        return self.content[stamp]
+
+
+def verify_registered_snapshot(path, receipt, shares=None):
+    base = SQL_ROOT
+    if not os.path.lexists(base/SHARING):
+        need(receipt['file'] == file_pin(path), 'SNAPSHOT_CHANGED')
+        return
+    shares = BackupSharing(base) if shares is None else shares
+    rel = str(path.relative_to(base))
+    if rel not in shares.rows:
+        need(receipt['file'] == file_pin(path), 'SNAPSHOT_CHANGED')
+        return
+    need(sqlite_quiet(path) and digest(receipt) == shares.rows[rel]['snapshotReceiptSha256']
+         and {k: receipt['file'][k] for k in ('sha256', 'bytes')} == shares.checked_content(rel),
+         'SNAPSHOT_CHANGED')
+
+
+def backup_manifest(base, root, shares=None):
+    if shares is None and not os.path.lexists(base/SHARING):
+        return tree_manifest(root)
+    shares = BackupSharing(base) if shares is None else shares
+    rows = {}
+    for p in sorted(plain_path(root).rglob('*')):
+        need(not p.is_symlink(), 'FULL_SYMLINK')
+        if p.is_file():
+            rel = str(p.relative_to(base))
+            pin = shares.checked_content(rel) if rel in shares.rows else file_pin(p)
+            rows[str(p.relative_to(root))] = {k: v for k,v in pin.items() if k != 'ino'}
+    return rows
+
+
+def audit_preswitch_snapshot(base, output, entry, tx, plan, result, journal, journal_path):
+    """Verify the retained SQLite point from the root-attested pre-switch exit."""
+    rid = entry['requestId']
+    expected = plan['expectedCurrent']
+    action = entry['action']
+    binding = journal['binding']
+    need(base == SQL_ROOT and action == 'activate' and entry.get('failedBeforeSwitch') is True
+         and entry.get('fullRecoveryPointCreated') is False and entry['releases'] == [expected]
+         and result['status'] == 'failed' and result.get('supervisorVerified') is True
+         and result.get('reservationSettled') is False and 'protectionProof' not in result
+         and result.get('unit') == f'bili-release-{rid}-{action}.service'
+         and journal['phase'] == 'prepared' and 'snapshot' not in journal and 'full' not in journal
+         and binding['old'] == expected and binding['new'] == plan['releaseId']
+         and binding['protection']['mode'] == 'full', 'SHARING_FAILED_POINT_SCOPE')
+    failed_path = tx/(action+'.failed-closeout.json')
+    audit_path = tx/(action+'.pre-switch-exit.json')
+    need(os.path.lexists(failed_path) and os.path.lexists(audit_path), 'SHARING_FAILED_CLOSEOUT_MISSING')
+    failed = read(failed_path, 0)
+    audit = read(audit_path, 0)
+    need(type(failed) is dict and type(audit) is dict, 'SHARING_FAILED_CLOSEOUT_CHANGED')
+    original_sha = file_pin(tx/(action+'.result.json'))['sha256']
+    need(failed['schema'] == 'bili-failed-publication-closeout/v2'
+         and failed['status'] == 'failed' and failed['supervisorVerified'] is True
+         and failed['publicationClosed'] is True and failed['requestId'] == rid
+         and failed['originalFailedSha256'] == original_sha
+         and failed['planSha256'] == plan['planSha256']
+         and all(failed[field] == result[field] for field in
+                 ('manifestSha256','releaseId','expectedCurrent','unit','invocationId','bootId')),
+         'SHARING_FAILED_CLOSEOUT_CHANGED')
+    ledger = failed['rootSettlement']
+    before, after = ledger['ledgerBefore'], ledger['ledgerAfter']
+    reservation = before.get('active')
+    need(type(reservation) is dict and after['active'] is None and before['revision'] == ledger['priorRevision'] == after['revision']-1
+         and before['schema'] == after['schema'] == 'bili-release-reservation/v1'
+         and before['controlHeldBytes'] == after['controlHeldBytes']
+         and reservation['requestId'] == rid and reservation['action'] == action
+         and reservation['planSha256'] == plan['planSha256']
+         and reservation.get('phase') in ('admitted','running','unknown')
+         and reservation['unit'] == result['unit'] and reservation['bootId'] == result['bootId'],
+         'SHARING_FAILED_SETTLEMENT_CHANGED')
+    need(audit['schema'] == 'bili-pre-switch-failure-exit/v1' and audit['status'] == 'verified'
+         and audit['requestId'] == rid and audit['phase'] == 'prepared'
+         and audit['originalFailedSha256'] == original_sha
+         and audit['journalSha256'] == file_pin(journal_path)['sha256']
+         and audit['currentUnswitched'] == expected and audit['fullRecoveryPointCreated'] is False
+         and audit['candidateTree'] == journal['newTree']
+         and audit['candidatePath'] == str(RR/'releases'/plan['releaseId'])
+         and audit['candidateRetainedByRequest'] is False, 'SHARING_FAILED_EXIT_CHANGED')
+    db, receipt_path = output/'app.db', output/'app.json'
+    snapshot = read(receipt_path, 0)
+    proof = failed['protectionProof']
+    need(proof['mode'] == 'full' and proof['action'] == action and proof['planSha256'] == plan['planSha256']
+         and proof['exitStage'] == 'prepared-before-full-checkpoint'
+         and proof['currentNeverSwitched'] is True and proof['fullRecoveryPointCreated'] is False
+         and proof['failureExitAuditSha256'] == digest(audit)
+         and proof['snapshotSha256'] == snapshot['file']['sha256']
+         and audit['sqliteSnapshot'] == snapshot['file']
+         and snapshot['schema'] == 'bili-pre-release-sqlite/v2' and snapshot['integrity'] == 'ok'
+         and snapshot['binding'] == binding, 'SHARING_FAILED_SNAPSHOT_PROOF')
+    dev = plain_path(base).stat().st_dev
+    sharing_directory(output, dev)
+    for path in (db, receipt_path):
+        sharing_stat(path, dev)
+    need({p.name for p in output.iterdir()} == {'app.db','app.json'} and sqlite_quiet(db),
+         'SHARING_FAILED_SNAPSHOT_LAYOUT')
+    pins = {'app.db':file_pin(db), 'app.json':file_pin(receipt_path)}
+    need(pins['app.db'] == snapshot['file']
+         and {name:{k:v for k,v in pin.items() if k != 'ino'} for name,pin in pins.items()} == entry['files'],
+         'SHARING_FAILED_SNAPSHOT_CHANGED')
+    integrity(db)
+
+
+def qualified_files(base, keep, independent=None):
+    """Read the settled register and bind eligible payloads to the original receipts."""
+    entries = read(base/'registry.json', 0)['entries']
+    need(len(entries) <= keep and all(e.get('settled') is True for e in entries.values()),
+         'SHARING_REGISTRY_UNSETTLED')
+    need(all(not p.is_dir() or p.name in entries or p.name == SHARING_SPLIT
+             for p in base.iterdir()), 'SHARING_UNSETTLED_OUTPUT')
+    for key, entry in sorted(entries.items()):
+        if entry.get('legacy'):
+            continue
+        rid, action = entry['requestId'], entry['action']
+        need(str(uuid.UUID(rid)) == rid and action in ('activate', 'rollback')
+             and key == rid + '-' + action and entry['path'] == str(base/key), 'SHARING_ENTRY')
+        output = base/key
+        tx = ROOT/'transactions'/rid
+        plan = read(tx/'plan.json', 0)
+        result = read(tx/(action+'.result.json'), 0)
+        journal_path = STATE/rid/('protection-'+action+'.json')
+        journal = read(journal_path)
+        binding = journal['binding']
+        need(plan.get('schema') == SCHEMA and plan['requestId'] == rid
+             and plan['planSha256'] == binding['planSha256']
+             and plan['protection'] == binding['protection']
+             and all(plan[field] == result[field] for field in ('manifestSha256','releaseId','expectedCurrent'))
+             and result['requestId'] == binding['requestId'] == rid
+             and result['action'] == binding['action'] == action
+             and journal['schema'] == 'bili-code-binding/v2', 'SHARING_TERMINAL_BINDING')
+        if result['status'] == 'failed':
+            audit_preswitch_snapshot(base, output, entry, tx, plan, result, journal, journal_path)
+            if independent is not None:
+                independent.add(key)
+            continue
+        proof = result.get('protectionProof')
+        need(type(proof) is dict and type(journal.get('snapshot')) is dict, 'SHARING_TERMINAL_PROOF')
+        snapshot = journal['snapshot']
+        need(not entry.get('failedBeforeSwitch') and entry['releases'] == [plan['expectedCurrent'], plan['releaseId']]
+             and proof['planSha256'] == plan['planSha256'] and proof['action'] == action
+             and result['status'] == {'activate': 'activated', 'rollback': 'rolled_back'}[action]
+             and result['supervisorVerified'] is True and result['reservationSettled'] is True
+             and result['rootSettlement']['ledgerAfter']['active'] is None
+             and journal['phase'] == 'committed'
+             and proof['journalSha256'] == digest(journal)
+             and proof['snapshotSha256'] == snapshot['file']['sha256']
+             and snapshot['schema'] == 'bili-pre-release-sqlite/v2' and snapshot['integrity'] == 'ok'
+             and snapshot['binding'] == binding, 'SHARING_TERMINAL_PROOF')
+        if base == SQL_ROOT:
+            receipt = read(output/'app.json', 0)
+            file = {k: snapshot['file'][k] for k in ('sha256', 'bytes')}
+            need(receipt == snapshot and entry['files']['app.db'] == file, 'SHARING_SQLITE_RECEIPT')
+            need(sqlite_quiet(output/'app.db'), 'SHARING_SQLITE_SIDECAR')
+            yield key+'/app.db', file, digest(snapshot), snapshot['file']['ino']
+        else:
+            complete = read(output/'complete.json', 0)
+            need(complete == journal['full'] and complete['schema'] == 'bili-release-full/v2'
+                 and complete['binding'] == binding and binding['protection']['mode'] == 'full'
+                 and complete['files'] == {rel[6:]:v for rel,v in entry['files'].items()
+                                           if rel.startswith('point/')}, 'SHARING_FULL_RECEIPT')
+            for rel, pin in complete['files'].items():
+                if full_payload(rel) and (not rel.endswith('.db') or sqlite_quiet(output/'point'/rel)):
+                    yield key+'/point/'+rel, pin, None, None
+
+
+def sharing_plan(base, keep, state):
+    shares = BackupSharing(base, state)
+    shares.dev = plain_path(base).stat().st_dev
+    eligible = {}
+    groups = defaultdict(list)
+    for rel, pin, receipt, old_ino in qualified_files(base, keep):
+        sharing_name(base, rel)
+        if rel in shares.rows:
+            need(pin == shares.rows[rel]['content'] and receipt == shares.rows[rel]['snapshotReceiptSha256'],
+                 'SHARING_REGISTER_CHANGED')
+        eligible[rel] = (pin, receipt, old_ino)
+        if pin['bytes']:
+            groups[(pin['sha256'], pin['bytes'])].append(rel)
+    need(set(shares.rows) <= set(eligible), 'SHARING_UNREGISTERED_FILE')
+    rows = shares.rows.copy()
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        if all(rel in shares.stats for rel in group) and len({tuple(inode_id(shares.stats[rel]))
+                                                              for rel in group}) == 1:
+            continue
+        for rel in group:
+            pin, receipt, original_ino = eligible[rel]
+            if rel in shares.rows:
+                shares.checked_content(rel)
+            else:
+                s = shares.stat(rel)
+                need(s.st_nlink == 1 and (original_ino is None or s.st_ino == original_ino),
+                     'SHARING_SOURCE_CHANGED')
+                actual = sharing_content(base/rel, s)
+                need(actual == pin, 'SHARING_SOURCE_CHANGED')
+                shares.content[sharing_stamp(s)] = actual
+                if base == SQL_ROOT:
+                    integrity(base/rel)
+                shares.stats[rel] = s
+        # Prefer an existing shared inode. This keeps later migration work bounded.
+        source = max(group, key=lambda rel: shares.stats[rel].st_nlink)
+        live = inode_id(shares.stats[source])
+        for rel in group:
+            pin, receipt, _ = eligible[rel]
+            rows[rel] = {'old': inode_id(shares.stats[rel]), 'live': live, 'content': pin,
+                         'snapshotReceiptSha256': receipt}
+    return rows, shares.content
+
+
+def forget_sharing(base, key):
+    state = sharing_state(base)
+    need(state['phase'] == 'ready', 'SHARING_MAINTENANCE_PENDING')
+    files = {rel: row for rel, row in state['files'].items() if Path(rel).parts[0] != key}
+    if files != state['files']:
+        save_sharing(base, {**state, 'files': files})
+
+
+def finish_sharing(base, state, checked=None):
+    mode = state['phase']
+    stage = base/SHARING_STAGE
+    split = base/SHARING_SPLIT
+    dev = base.stat().st_dev
+    if os.path.lexists(stage):
+        s = sharing_stat(stage, dev, (0o440,))
+        need(mode == 'merge' and any(inode_id(s) == row['live'] for row in state['files'].values()),
+             'SHARING_STAGE_CHANGED')
+        stage.unlink()
+        sync_dir(base)
+    shares = BackupSharing(base, state, transition=True)
+    sources = {tuple(inode_id(s)):base/rel for rel,s in shares.stats.items()
+               if inode_id(s) == shares.rows[rel]['live']}
+    shares.content.update(checked or {})
+    moving = {inode for row in shares.rows.values() if row['old'] != row['live']
+              for inode in (tuple(row['old']), tuple(row['live']))}
+    for rel, st in shares.stats.items():
+        if tuple(inode_id(st)) in moving:
+            shares.checked_content(rel)
+    if mode == 'merge':
+        for inode, source in sources.items():
+            if inode not in moving:
+                continue
+            if stat.S_IMODE(source.stat().st_mode) != 0o440:
+                source.chmod(0o440)
+                with source.open('rb') as f:
+                    os.fsync(f.fileno())
+    result = {'changed': 0, 'bytes': 0}
+    for rel, row in shares.rows.items():
+        dst = base/rel
+        if inode_id(shares.stats[rel]) == row['live']:
+            continue
+        if mode == 'merge':
+            source = sources[tuple(row['live'])]
+            need(stat.S_IMODE(source.stat().st_mode) == 0o440, 'SHARING_SOURCE_NOT_SEALED')
+            os.link(source, stage, follow_symlinks=False)
+        else:
+            sharing_directory(split, dev)
+            stage = split/str(row['live'][1])
+            s = sharing_stat(stage, dev, (0o440,))
+            need(inode_id(s) == row['live'] and s.st_nlink == 1
+                 and sharing_content(stage, s) == row['content'], 'SHARING_SPLIT_CHANGED')
+        os.replace(stage, dst)
+        sync_dir(dst.parent)
+        sync_dir(stage.parent)
+        result['changed'] += 1
+        result['bytes'] += row['content']['bytes']
+    # Retire staging before publishing the ready state. A resumed split can finish
+    # after this rmdir by recognizing that its copies are already in place.
+    if mode == 'split' and os.path.lexists(split):
+        split.rmdir()
+        sync_dir(base)
+    stable = {rel:{**row, 'old':row['live']} for rel,row in state['files'].items()}
+    final = {**state, 'phase': 'ready', 'files': stable}
+    BackupSharing(base, final)
+    if mode == 'split':
+        remaining = {}
+        if base == SQL_ROOT:
+            for rel,row in stable.items():
+                receipt = read((base/rel).with_suffix('.json'), 0)
+                need(digest(receipt) == row['snapshotReceiptSha256'], 'SHARING_SQLITE_RECEIPT')
+                if receipt['file']['ino'] != row['live'][1]:
+                    remaining[rel] = row
+        final['files'] = remaining
+    save_sharing(base, final)
+    return result
+
+
+def merge_sharing(base, keep, dry_run=False):
+    state = sharing_state(base)
+    if state['phase'] == 'merge' and not dry_run:
+        return finish_sharing(base, state)
+    need(state['phase'] == 'ready' and not os.path.lexists(base/SHARING_SPLIT), 'SHARING_MAINTENANCE_PENDING')
+    rows, checked = sharing_plan(base, keep, state)
+    changes = [row for row in rows.values() if row['old'] != row['live']]
+    result = {'changed': len(changes), 'bytes': sum(row['content']['bytes'] for row in changes)}
+    if dry_run:
+        return result
+    if changes:
+        state = {**state, 'enabled': True, 'phase': 'merge', 'files': rows}
+        save_sharing(base, state)
+        return finish_sharing(base, state, checked)
+    if not state['enabled']:
+        save_sharing(base, {**state, 'enabled': True})
+    return result
+
+
+def split_sharing(base):
+    state = sharing_state(base)
+    if state['phase'] == 'split':
+        # Reopen a completed copy plan, never re-copy or trust an unrecorded inode.
+        return finish_sharing(base, state)
+    shares = BackupSharing(base, state)
+    split = base/SHARING_SPLIT
+    if os.path.lexists(split):
+        # Interrupted before the plan: no visible backup was touched.
+        s = split.lstat()
+        dev = base.stat().st_dev
+        need(stat.S_ISDIR(s.st_mode) and s.st_dev == dev and s.st_uid == SHARING_OWNER
+             and s.st_gid in (GID, os.getegid()) and stat.S_IMODE(s.st_mode) == 0o700,
+             'SHARING_SPLIT_STAGE')
+        for staged in split.iterdir():
+            s = staged.lstat()
+            need(stat.S_ISREG(s.st_mode) and s.st_dev == dev and s.st_uid == SHARING_OWNER
+                 and s.st_gid in (GID, os.getegid()) and stat.S_IMODE(s.st_mode) in (0o600, 0o440)
+                 and s.st_nlink == 1 and (staged.name == 'copying' or staged.name == str(s.st_ino)),
+                 'SHARING_SPLIT_STAGE')
+            staged.unlink()
+        split.rmdir()
+        sync_dir(base)
+    if not shares.rows:
+        if state['enabled']:
+            save_sharing(base, {**state, 'enabled':False})
+        return {'changed':0, 'bytes':0}
+    seen = set()
+    materialize = []
+    for rel, s in shares.stats.items():
+        shares.checked_content(rel)
+        inode = tuple(inode_id(s))
+        if inode in seen:
+            materialize.append(rel)
+        seen.add(inode)
+    required = sum(shares.rows[rel]['content']['bytes'] for rel in materialize)
+    if required:
+        required += json_limit(base/SHARING)
+        free = os.statvfs(base)
+        need(free.f_bavail*free.f_frsize - required >= 1024*M, 'REAL_DISK_FREE_FLOOR')
+    if materialize:
+        split.mkdir(mode=0o700)
+        os.chown(split, SHARING_OWNER, GID)
+        sync_dir(base)
+    rows = shares.rows.copy()
+    for rel in materialize:
+        copy = split/'copying'
+        fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as out, (base/rel).open('rb') as src:
+            os.fchown(out.fileno(), SHARING_OWNER, GID)
+            shutil.copyfileobj(src, out, M)
+            os.fchmod(out.fileno(), 0o440)
+            out.flush()
+            os.fsync(out.fileno())
+        s = sharing_stat(copy, shares.dev, (0o440,))
+        need(sharing_content(copy, s) == rows[rel]['content'], 'SHARING_SPLIT_CHANGED')
+        copy.rename(split/str(s.st_ino))
+        rows[rel] = {**rows[rel], 'live':inode_id(s)}
+    if materialize:
+        sync_dir(split)
+    state = {**state, 'enabled': False, 'phase': 'split', 'files': rows}
+    save_sharing(base, state)
+    return finish_sharing(base, state)
+
+
+def audit_sharing(base, keep):
+    shares = BackupSharing(base)
+    entries = read(base/'registry.json', 0)['entries']
+    independent = set()
+    eligible = set()
+    for rel, pin, receipt_hash, _ in qualified_files(base, keep, independent):
+        need(rel not in shares.rows or shares.rows[rel]['content'] == pin
+             and shares.rows[rel]['snapshotReceiptSha256'] == receipt_hash, 'SHARING_REGISTER_CHANGED')
+        eligible.add(rel)
+    need(set(shares.rows) <= eligible, 'SHARING_UNREGISTERED_FILE')
+    for key, entry in entries.items():
+        if key in independent:
+            continue  # The strict pre-switch audit has already validated this point.
+        p = plain_path(entry['path'])
+        if entry.get('legacy'):
+            need(file_pin(p) == entry['pin'], 'RETENTION_FILE_CHANGED')
+        else:
+            need(backup_manifest(base, p, shares) == entry['files'], 'SHARING_REGISTER_CHANGED')
+            if base == SQL_ROOT:
+                receipt = read(p/'app.json', 0)
+                verify_registered_snapshot(p/'app.db', receipt, shares)
+                integrity(p/'app.db')
+            else:
+                integrity(p/'point/app.db')
+                integrity(p/'point/llm_calls.db')
+    return {'points':len(entries), 'eligibleFiles':len(eligible), 'sharingEnabled':shares.state['enabled'],
+            'trackedFiles':len(shares.rows), 'independentPreswitchSQLitePoints':len(independent)}
+
+
+def sharing_admin(operation):
+    need(os.geteuid() == 0 and operation in ('audit','plan','merge','disable','split','resume-retention'), 'SHARING_ADMIN')
+    with ExitStack() as locks:
+        for lock in (ROOT/'dispatcher.lock', STATE/'serial.lock'):
+            fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+            locks.callback(os.close, fd)
+            s = os.fstat(fd)
+            need(stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and not s.st_mode & 0o002,
+                 'SHARING_LOCK_BOUNDARY')
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        locks.enter_context(repository_lock(None))
+        need(lt_publication_reservation()['active'] is None, 'SHARING_PUBLICATION_BUSY')
+        if operation == 'resume-retention':
+            return finalize_retention()
+        need(all(not os.path.lexists(base/SHARING_RETIRED) for base in (SQL_ROOT,FULL_ROOT)),
+             'SHARING_RETIREMENT_STAGE')
+        if operation == 'audit':
+            return {base.name:audit_sharing(base, keep) for base,keep in ((SQL_ROOT,5),(FULL_ROOT,2))}
+        if operation == 'disable':
+            bases = (SQL_ROOT, FULL_ROOT)
+            states = [sharing_state(base) for base in bases]
+            need(all(state['phase'] == 'ready' for state in states), 'SHARING_MAINTENANCE_PENDING')
+            for base,state in zip(bases,states):
+                if state['enabled']:
+                    save_sharing(base, {**state, 'enabled':False})
+            return {base.name:{'enabled':False} for base in bases}
+        if operation == 'split':
+            return {base.name:split_sharing(base) for base in (SQL_ROOT,FULL_ROOT)}
+        return {base.name:merge_sharing(base, keep, dry_run=(operation == 'plan'))
+                for base, keep in ((SQL_ROOT,5),(FULL_ROOT,2))}
+
+
 def cli():
+    if len(sys.argv) == 3 and sys.argv[1] == '--backup-sharing':
+        print(json.dumps(sharing_admin(sys.argv[2]), sort_keys=True))
+        return
     ap=argparse.ArgumentParser();ap.add_argument('request');ap.add_argument('action',choices=['activate','rollback']);ap.add_argument('operation',choices=['prepare','activate','commit','rollback'])
     a=ap.parse_args();need(str(uuid.UUID(a.request))==a.request,'PROTECTION_REQUEST')
     q=read(ROOT/'requests'/(a.request+'.json'),0)

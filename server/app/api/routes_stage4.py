@@ -1,5 +1,7 @@
 """Narrow public/admin endpoints for phase-four independent modules."""
-from fastapi import APIRouter, Request, Response, Depends
+from fastapi import APIRouter, Request, Response, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 from app.core.database import get_db
 from app.services import link_resolver
@@ -56,6 +58,7 @@ def put_ops_settings(payload: OpsSettings, request: Request):
 
 from app.services import redemption
 from app.api.shared import _require_auth
+from app.services.account_identity import identity_verified
 
 class VoucherBatch(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True,str_strip_whitespace=True)
@@ -67,6 +70,20 @@ class VoucherBatch(BaseModel):
 class VoucherCode(BaseModel):
     model_config = ConfigDict(extra='forbid')
     code: str = Field(min_length=1,max_length=100,strict=True)
+    expected_user_id: int | None = Field(default=None, gt=0, strict=True)
+
+class VoucherRedemptionRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def redeem_without_echo(request: Request):
+            try:
+                return await handle(request)
+            except RequestValidationError:
+                # FastAPI's default validation details include the submitted input.
+                raise HTTPException(422, redemption.INVALID, headers={'Cache-Control': 'private, no-store'}) from None
+
+        return redeem_without_echo
 
 @router.post('/admin/redemption/batches')
 def create_vouchers(payload: VoucherBatch, request: Request):
@@ -98,10 +115,16 @@ def void_voucher(batch_id: str, code_id: str, request: Request):
     _require_admin()
     return redemption.void(batch_id,code_id)
 
-@router.post('/me/redemption')
 def redeem_voucher(payload: VoucherCode, request: Request):
     user = _require_auth()
+    # 买家从外部店铺返回时，其他标签页可能已经切换身份。该值只能阻止误兑，不能指定收款人。
+    if payload.expected_user_id is not None and payload.expected_user_id != user['id']:
+        raise HTTPException(409, {'code': 'VOUCHER_ACCOUNT_CHANGED', 'message': '登录账号已切换，请刷新页面核对后再兑换。'})
+    if not identity_verified(user):
+        raise HTTPException(403, {'code': 'VOUCHER_VERIFICATION_REQUIRED', 'message': '请先完成账号验证，再兑换卡密。'})
     return redemption.redeem(payload.code,user['id'],request.client.host if request.client else 'unknown')
+
+router.add_api_route('/me/redemption', redeem_voucher, methods=['POST'], route_class_override=VoucherRedemptionRoute)
 
 from typing import Literal
 from app.services import creator_blocks

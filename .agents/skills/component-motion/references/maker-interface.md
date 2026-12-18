@@ -7,6 +7,21 @@
 制作方收到一个request目录（source.json、job.json、content-form.json）及同版工具包。
 只交scene.js、assets/、填写后的content-form.json、原job.json。凭据和租约由本地执行者保管；制作方无需服务器账号或VPS权限。
 
+## 动画选题
+
+Mac 本地执行者在新作取得准确分 P 的冻结来源后、交制作方之前，执行一次下列步骤。离线制作从导出的 input.json 开始，已有任务用 request/source.json。将镜像根目录设为本机已登记的 M5 镜像位置，报告保存在单独的本次工作目录。沿用已有项目环境，不需要启动服务器。
+
+```bash
+.venv/bin/python scripts/motion_topic_selection.py \
+  --video "$VIDEO_KEY" --mirror "$M5_MIRROR" --source "$FROZEN_SOURCE" \
+  --state-dir "$HOME/Library/Application Support/Biliup/motion-topics" \
+  --out "$WORK_DIR/topic-selection.json"
+```
+
+VIDEO_KEY 采用精确的 BV号_p分P。WORK_DIR 为每次任务新建的私有目录。初次使用需本机已有获准的两家模型配置，不能向制作方索要或发送密钥。此步骤只在本机读公开材料，不向网站索取身份。未取得正式来源前可省略 --source 预研，正式选题必须重新带来源校验，不能复用其他任务的文件。加 --offline 可只查缓存。
+
+把 recommended 的 primary 和不同机制的 backup 连同原文依据交给制作方复核。skip 表示建议放弃自动推荐，manual 表示本次不具备自动判断条件。两者都允许手动选题。输出文件不可覆盖，如需对新版来源复核请用新工作目录。授权、租约和心跳仍由原本地执行流程负责。不得为了等待模型阻塞心跳或提前申请任务。
+
 ## 制作方永久规范（唯一源）
 
 制作方从 [极简总入口](kimi-v2-migration-brief.md) 读取两份职责分离规范：

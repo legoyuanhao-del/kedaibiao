@@ -318,11 +318,11 @@ CREATOR_DOMAIN_EXCEPTION_RATIO_THRESHOLD = float(
 )
 from app.core.config import LLM_CONFIG_PATH
 from app.core.database import get_db
-from app.services.article_format import readable_char_count, strip_leading_article_title
+from app.services.article_format import strip_leading_article_title
 from app.services.bilibili import extract_bvid, fetch_video_subtitle, fetch_video_view, normalize_segments
 from app.services.bilibili_conclusion import _GARBAGE_PATTERNS, fetch_video_conclusion
 from app.services.library import export_markdown, export_transcript_files, get_prompt_template, list_artifacts, save_analysis, save_summary, save_summary_if_absent, upsert_video, write_html_artifact
-from app.services.llm import LLMError, LLMSafetyEmpty, chat_completion, json_object_response, official_model_enabled, planned_provider
+from app.services.llm import LLMError, LLMSafetyEmpty, chat_completion, json_object_response, official_model_enabled, planned_provider, reading_qwen_completion
 from app.services.prompts import CLASSIFY_PROMPT, FORMAL_SUMMARY_JSON_PROMPT, FORMAL_SUMMARY_PROMPT, PARAGRAPH_SUMMARY_FALLBACK_PROMPT, STANDARD_SUMMARY_FULL_PROMPT, VIDEO_TYPES, build_analysis_prompt, build_paragraph_summary_prompt, get_system_prompt, partition_category_prior
 from app.services.llm_output import (
     OutputCheck, archive_llm_output, calibrate_structured_output, check_free_text_sane, check_parsed_json,
@@ -694,7 +694,7 @@ def _current_user() -> dict[str, Any]:
     with get_db() as db:
         fresh = db.execute(
             """
-            SELECT id, phone, email, email_verified, auth_user_id, username, credits, role, banned, bili_uid, bili_name, nickname,
+            SELECT id, phone, email, email_verified, phone_masked, auth_user_id, username, credits, role, banned, bili_uid, bili_name, nickname,
                    display_pref, created_at
             FROM users WHERE id = ? AND banned = 0
             """,
@@ -2808,113 +2808,52 @@ async def run_cross_section_chain_probe(
     return probe_meta
 
 
-def _validate_summary_points(raw: str) -> OutputCheck:
-    data = parse_llm_json_sync(raw, dump_on_fail=False)
-    fields = data.get("标准总结", data) if isinstance(data, dict) else None
-    if not isinstance(fields, dict):
-        return OutputCheck(error="速览需要可解析的 JSON 对象。")
-    required_fields = ("主题", "视频结构", "逻辑来源", "核心论点")
-    missing = [field for field in required_fields if not isinstance(fields.get(field), str) or not fields[field].strip()]
-    if missing:
-        return OutputCheck(error=f"下列速览字段必须是非空文字：{'、'.join(missing)}。")
-    return OutputCheck(fields, cleaned=not raw_json_is_object(raw))
+async def _generate_formal_summary_with_fields(
+    video_id: int, metadata: dict[str, Any], transcript: str, job_id: str | None = None,
+    first_wins: bool = False, skip_points: bool = False,
+) -> dict[str, Any]:
+    """生成同源的速览和板书，沿用正式总结的入库和发布流程。"""
+    from app.services.paragraph_summary import get_paragraph_summary_bundle
+    from app.services.reading_board import chapters_from_outline, generate_reading_board, transcript_sentences
 
-
-# M15.2: 标准总结 + 观点提取 合并为一次 LLM 调用
-async def _generate_formal_summary_with_fields(video_id: int, metadata: dict[str, Any], transcript: str, job_id: str | None = None, first_wins: bool = False, skip_points: bool = False) -> dict[str, Any]:
-    """一次 LLM 调用产出：标准总结(7段JSON) + 观点卡片
-
-    skip_points=True（5A）：视频已是非知识类时调用方传入——总结照常生成（判定依据），
-    但观点不落库（官方不为非知识类生成观点）。"""
     if job_id:
-        update_job(job_id, stage="formal_summary", stage_label="生成全文梳理", progress=50)
-    # Pass1 的预算按原字幕计数，后续仍由 Pass2 提取四字段速览。
-    source_chars = readable_char_count(transcript)
-    target_chars = max(1, round(source_chars * 0.37))
-    min_chars = max(1, (source_chars + 3) // 4)
-    max_chars = max(1, source_chars // 2)
-    p1_sys = get_system_prompt("standard_summary_full")
-    p1_base = p1_sys if p1_sys else STANDARD_SUMMARY_FULL_PROMPT
-    p1_prompt = p1_base.format(
-        title=metadata.get("title", ""),
-        creator=(metadata.get("owner") or {}).get("name", ""),
-        description=metadata.get("desc", ""),
-        transcript=transcript[:24000],
-        target_chars=target_chars,
-        min_chars=min_chars,
-        max_chars=max_chars,
-    )
-    full_md, _p1_provider = await chat_completion(p1_prompt, task="formal_summary")
-    full_md = strip_leading_article_title(full_md or "").strip("\r\n")
-    summary_chars = readable_char_count(full_md)
-    if not summary_chars:
-        raise LLMError("全文梳理缺少可读正文，不能落库")
-    if not p1_sys and not min_chars <= summary_chars <= max_chars:
-        if summary_chars < min_chars:
-            direction = (
-                f"从原字幕提取规模约 {max(1, round(target_chars / 70))} 条互不重复的事实或推理要点，每条约 70 字。"
-                "先按出现顺序覆盖各段实质话题，每段给出事实细节、观点与理由，再用短标题归并。"
-            )
-        else:
-            direction = (
-                f"选最关键的 {max(1, round(target_chars / 65))} 条要点，各用一两句短句。"
-                "只保留支撑核心结论的细节，省掉例子展开及重复说明。"
-            )
-        correction = (
-            f"{p1_prompt}\n【字数校正】程序计数为 {summary_chars} 字，要求 {min_chars}–{max_chars} 字，"
-            f"目标约 {target_chars} 字。结合原字幕重新写一整篇。{direction}只交 Markdown 正文。"
-        )
-        revised = ""
-        revised_chars = 0
-        try:
-            revised, revised_provider = await chat_completion(correction, task="formal_summary")
-            revised = strip_leading_article_title(revised or "").strip("\r\n")
-            revised_chars = readable_char_count(revised)
-            if summary_chars < min_chars and revised_chars > max_chars:
-                # 上一轮补回了素材，但超出上限。仅压缩已有草稿，避免再传整份字幕。
-                compress = (
-                    f"把下方全文梳理压到 {min_chars}–{max_chars} 个汉字、字母和数字，目标约 {target_chars} 字。"
-                    "删重复和次要展开，保留各阶段主线、核心证据和限制。不要增补新内容。"
-                    f"正文以 ## 二级章节开始，保留标题、留白、要点与加粗。只返回 Markdown 正文。\n\n{revised}"
-                )
-                shorter, shorter_provider = await chat_completion(compress, task="formal_summary")
-                shorter = strip_leading_article_title(shorter or "").strip("\r\n")
-                shorter_chars = readable_char_count(shorter)
-                if min_chars <= shorter_chars <= max_chars:
-                    revised, revised_provider, revised_chars = shorter, shorter_provider, shorter_chars
-        except LLMError:
-            if job_id:
-                append_job_log(job_id, "全文梳理字数校正请求失败，以现有正文继续检查")
-        if 0 < revised_chars <= source_chars and (
-            min_chars <= revised_chars <= max_chars
-            or abs(revised_chars - target_chars) < abs(summary_chars - target_chars)
-        ):
-            full_md, _p1_provider, summary_chars = revised, revised_provider, revised_chars
+        update_job(job_id, stage="formal_summary", stage_label="生成速览与逻辑板书", progress=50)
+    sentences = transcript_sentences(transcript)
+    chapters = []
+    with get_db() as db:
+        row = db.execute(
+            "SELECT content_text, segments_json FROM transcripts WHERE video_id=? ORDER BY id DESC LIMIT 1",
+            (video_id,),
+        ).fetchone()
+        if row and row["content_text"] == transcript:
+            bundle = get_paragraph_summary_bundle(video_id, db=db, job_id=job_id)
+            try:
+                segments = json.loads(row["segments_json"] or "[]")
+            except (TypeError, ValueError):
+                segments = []
+            if isinstance(segments, list):
+                chapters = chapters_from_outline(bundle["outline"], sentences, segments)
+
+    provider = None
+    raw = ""
+    labels = {"board": "生成速览与逻辑板书", "long": "补齐长片板书", "bridge": "核对对照推理", "paragraph": "提取长片分段笔记"}
+
+    async def call(step, prompt, temperature):
+        nonlocal raw, provider
         if job_id:
-            append_job_log(job_id, f"全文梳理字数校正后采用 {summary_chars} 字，目标 {min_chars}–{max_chars} 字")
-    if summary_chars > source_chars:
-        raise LLMError(f"全文梳理 {summary_chars} 字超过原字幕 {source_chars} 字，不能落库")
-
-    # 速览只消费全文；不读取或生成休眠观点资产。
-    from app.services.prompts import build_summary_field_extract_prompt
-    prompt = build_summary_field_extract_prompt(full_md)
-    async def request_points(text: str) -> tuple[str, Any]:
+            append_job_log(job_id, labels[step])
         with json_object_response():
-            return await chat_completion(text, task="formal_summary")
+            raw, provider = await reading_qwen_completion(prompt, task="formal_summary", temperature=temperature)
+        return raw
 
-    raw, provider = await request_points(prompt)
-    checked = await calibrate_structured_output(
-        raw, provider, prompt=prompt, stage="summary_points", validate=_validate_summary_points,
-        request=request_points, job_id=job_id, video_id=video_id,
-        instruction="四项都必须来自已有全文，每项填写非空文字。",
-    )
-    if checked.error is not None:
-        archive_llm_output(checked.raw, task="summary_points", reason=checked.error)
-        raise LLMError(f"Pass2 结构化速览缺少有效必填字段，video_id={video_id}：{checked.error}")
-    summary_data = checked.value
-
-    # 保存标准总结：content_markdown = Pass1 完整分析（真身）；content_json = Pass2 结构字段（速览）
-    summary_json_str = json.dumps(summary_data, ensure_ascii=False)
+    try:
+        formal = await generate_reading_board(str(metadata.get("title") or ""), sentences, chapters, call)
+    except (KeyError, TypeError, ValueError) as exc:
+        archive_llm_output(raw, task="reading_board", reason=str(exc))
+        raise LLMError(f"速览与逻辑板书未通过校验：{exc}") from exc
+    full_md = formal["content_markdown"]
+    summary_json_str = formal["content_json"]
+    summary_data = json.loads(summary_json_str)
     published = False
     if first_wins:
         saved = save_summary_if_absent(
@@ -2947,12 +2886,12 @@ async def _generate_formal_summary_with_fields(video_id: int, metadata: dict[str
     if published:
         write_html_artifact(
             video_id, "formal_summary", full_md,
-            title="标准总结（完整分析）",
+            title="逻辑板书",
             model_provider=provider.name, model_name=provider.model,
-            prompt_template_id="standard_summary_2pass:v1",
+            prompt_template_id="reading_board:v1",
             created_by=_current_user().get("id"),
         )
-    
+
     return {
         "formal_summary": {"content": full_md, "content_json": summary_data},
         "knowledge_points": {"count": 0, "skipped": True},
@@ -3054,18 +2993,12 @@ async def _generate_video_artifact(
             if existing and not force:
                 results["formal_summary"] = {"skipped": True, "content": existing.get("content_markdown", ""), "content_json": existing.get("content_json")}
             else:
-                progress("formal_summary", "生成标准总结+观点(合并)", 50)
+                progress("formal_summary", "生成速览与逻辑板书", 50)
                 try:
-                    # 5A：已是非知识类的视频，重跑总结时观点不落库（总结是判定依据照常存）
                     skip_points = _is_non_knowledge_video(video_id)
                     combined = await _generate_formal_summary_with_fields(video_id, metadata, transcript, job_id, first_wins=not force, skip_points=skip_points)
-                    if "error" not in combined:
-                        results["formal_summary"] = combined["formal_summary"]
-                        results["knowledge_points"] = combined["knowledge_points"]
-                    else:
-                        # 回退到旧版单独生成
-                        progress("formal_summary", "回退：单独生成标准总结", 50)
-                        results["formal_summary"] = await _generate_formal_summary(video_id, metadata, transcript)
+                    results["formal_summary"] = combined["formal_summary"]
+                    results["knowledge_points"] = combined["knowledge_points"]
                 except LLMSafetyEmpty as exc:
                     results["formal_summary"] = {
                         **_safety_refusal_result(video_id, "formal_summary", exc, job_id), "content_json": {},
@@ -3073,7 +3006,7 @@ async def _generate_video_artifact(
                     results["knowledge_points"] = {"count": 0, "skipped": True, "empty": True}
 
         if artifact_type in {"summary_and_points"}:
-            progress("summary_and_points", "生成标准总结+观点", 50)
+            progress("summary_and_points", "生成速览与逻辑板书", 50)
             try:
                 combined = await _generate_formal_summary_with_fields(video_id, metadata, transcript, job_id, skip_points=_is_non_knowledge_video(video_id))
                 results["formal_summary"] = combined.get("formal_summary", {})
@@ -3462,6 +3395,10 @@ def _formal_summary_issue(content_json: str | None) -> str | None:
         return "content_json 不是合法 JSON"
     if not isinstance(data, dict):
         return "content_json 不是对象"
+    if isinstance(data.get("reading_guide"), dict):
+        missing = [field for field in ("主题", "视频结构", "逻辑来源", "核心论点")
+                   if not isinstance(data.get(field), str) or not data[field].strip()]
+        return "缺少速览字段：" + "、".join(missing) if missing else None
     missing = [field for field in SUMMARY_REQUIRED_FIELDS if field not in data]
     if missing:
         return "缺少 7 字段：" + "、".join(missing)

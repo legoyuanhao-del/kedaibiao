@@ -57,8 +57,8 @@ def adjust_credits(user_id: int, payload: dict[str, Any]) -> dict[str, Any]:
     if not billing_key:
         billing_key = f"admin_manual:{int(user_id)}:{secrets.token_hex(8)}"
     from app.services.credit_ledger import LedgerError, adjust_credits as ledger_adjust
-    if billing_key.startswith("signup_bonus:"):
-        raise HTTPException(status_code=400, detail="该操作键保留给邮箱验证赠分")
+    if billing_key.startswith(("signup_bonus:", "voucher:")):
+        raise HTTPException(status_code=400, detail="该操作键保留给注册赠分或兑换充值")
     try:
         with get_db() as db:
             db.execute("BEGIN IMMEDIATE")

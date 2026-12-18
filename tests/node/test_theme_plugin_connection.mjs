@@ -35,77 +35,202 @@ test('首屏和偏好控件共用默认值、持久化与非法值回退', async
 })
 
 const { descriptor } = parse(read('src/components/PluginConnectionCard.vue'))
-function setupCard(query) {
-  const calls = [], messages = [], clipboard = []
+const states = ['a'.repeat(32), 'b'.repeat(32)]
+const CONFIRMED = '插件已自动连接完成。'
+
+function setupCard(query = {}, fullPath = '/me', options = {}) {
+  const calls = [], messages = [], status = [], revoked = [], cleared = []
+  const route = { query, fullPath, path: '/me' }
   const api = '/me/extension-authorizations'
-  let rows = [], mount
-  const listeners = new Map()
+  let rows = [], mount, unmount, nextRequest = 0
+  const listeners = new Map(), timers = new Map()
+  const win = {
+    location: { origin: 'https://reader.example' },
+    crypto: { randomUUID: () => 'request-' + ++nextRequest },
+    addEventListener: (event, fn) => listeners.set(event, fn),
+    removeEventListener: event => listeners.delete(event),
+    postMessage: (...args) => messages.push(args),
+  }
+  win.top = options.frame ? {} : win
   const ctx = vm.createContext({
-    computed, ref, clearCompletedPluginReturn, onMounted(fn) { mount = fn }, onUnmounted() {}, useRoute: () => ({ query }),
-    window: { location: { origin: 'https://reader.example' }, addEventListener: (event, fn) => listeners.set(event, fn), postMessage: (...args) => messages.push(args) },
-    navigator: { clipboard: { writeText: text => clipboard.push(text) } },
+    computed, ref, watch() {},
+    clearCompletedPluginReturn: path => { cleared.push(path); clearCompletedPluginReturn(path) },
+    onMounted(fn) { mount = fn }, onUnmounted(fn) { unmount = fn }, useRoute: () => route,
+    defineEmits: () => (event, value) => { if (event === 'connection-status') status.push(value) },
+    window: win,
+    setTimeout(fn, delay) { timers.set(delay, fn); return delay },
+    clearTimeout(delay) { timers.delete(delay) },
     get: async path => { assert.equal(path, api); return rows },
     post: async (path, body) => {
       assert.equal(path, api)
       calls.push(body.ttl_mode)
       const permanent = body.ttl_mode === 'permanent'
-      const row = { id: 7, ttl_mode: body.ttl_mode, never_expires: permanent,
+      const row = { id: calls.length + 6, ttl_mode: body.ttl_mode, never_expires: permanent,
         expires_at: permanent ? '9999-12-31T23:59:59Z' : '2040-01-01T00:00:00Z' }
-      rows = [row]
-      return { ...row, token: 'fixture' }
+      rows = [...rows, row]
+      if (options.waitForPost) await options.waitForPost
+      return { ...row, token: 'fixture', scopes: body.allow_analysis && !options.oldServer
+        ? ['extension:read', 'extension:write', 'extension:analysis'] : ['extension:read', 'extension:write'] }
     },
-    del: async path => { assert.equal(path, api + '/7'); rows = [] },
+    del: async path => {
+      if (path === api) {
+        revoked.push('all')
+        rows = []
+      } else {
+        assert.ok(path.startsWith(api + '/'))
+        const id = Number(path.slice(api.length + 1))
+        revoked.push(id)
+        rows = rows.filter(row => row.id !== id)
+      }
+    },
   })
   const script = descriptor.scriptSetup.content.replace(/^import .*\n/gm, '')
-  const card = vm.runInContext(script + '\n;({ttlMode,issued,createCode,copyCode,disconnect,connections,notice})', ctx)
+  const card = vm.runInContext(script + '\n;({ttlMode,allowAnalysis,connectPlugin,disconnect,connections,notice,busy})', ctx)
   mount()
-  return { card, calls, messages, clipboard, receive: listeners.get("message"), window: ctx.window }
+  const send = (type, data, overrides = {}) => listeners.get('message')?.({
+    source: win, origin: win.location.origin, data: { source: 'KEDAIBIAO_EXTENSION', type, ...data }, ...overrides,
+  })
+  const timeout = duration => {
+    assert.ok(timers.has(duration))
+    timers.get(duration)()
+  }
+  return { card, calls, messages, status, revoked, cleared, route, send, timeout, unmount }
 }
 
-test('旧版手动领取默认 30 天，只有显式点击才签发，折叠区可复制', async () => {
-  const { card, calls, messages, clipboard } = setupCard({})
+test('网页点击等到本次同源、同窗口就绪消息后才签发，匹配回执才确认连接', async () => {
+  const { card, calls, messages, status, send } = setupCard()
   assert.deepEqual(calls, [])
-  await card.createCode()
+  card.connectPlugin()
+  card.connectPlugin()
+  assert.deepEqual(calls, [])
+  const [[request, dest]] = messages
+  assert.equal(dest, 'https://reader.example')
+  assert.equal(request.source, 'KEDAIBIAO_WEB_AUTH')
+  assert.equal(request.type, 'PLUGIN_AUTH_REQUEST')
+  const state = states[0]
+  const ready = { requestId: request.requestId, state }
+  const connected = { state }
+  await send('PLUGIN_AUTH_CONNECTED', connected)
+  await send('PLUGIN_AUTH_READY', { ...ready, requestId: 'old' })
+  await send('PLUGIN_AUTH_READY', { ...ready, state: 'invalid' })
+  await send('PLUGIN_AUTH_READY', ready, { origin: 'https://elsewhere.example' })
+  await send('PLUGIN_AUTH_READY', ready, { source: {} })
+  assert.deepEqual(calls, [])
+  await send('PLUGIN_AUTH_READY', ready)
+  await send('PLUGIN_AUTH_READY', ready)
   assert.deepEqual(calls, ['30d'])
-  assert.deepEqual(messages, [])
-  assert.match(descriptor.template.content, /<details v-if="issued" class="manual">/)
-  assert.match(descriptor.template.content, /@click="copyCode"/)
-  await card.copyCode()
-  assert.deepEqual(clipboard, ['fixture'])
+  assert.equal(messages[1][0].type, 'PLUGIN_AUTH_RESULT')
+  assert.equal(messages[1][0].state, state)
+  assert.equal(messages[1][0].token, 'fixture')
+  assert.equal(messages[1][1], dest)
+  assert.notEqual(card.notice.value, CONFIRMED)
+  await send('PLUGIN_AUTH_CONNECTED', { state: states[1] })
+  await send('PLUGIN_AUTH_CONNECTED', connected, { origin: 'https://elsewhere.example' })
+  await send('PLUGIN_AUTH_CONNECTED', connected, { source: {} })
+  assert.notEqual(card.notice.value, CONFIRMED)
+  await send('PLUGIN_AUTH_CONNECTED', connected)
+  assert.equal(card.notice.value, CONFIRMED)
+  assert.equal(card.connections.value.length, 1)
   await card.disconnect(7)
-  assert.equal(card.issued.value, null)
+  assert.equal(card.connections.value.length, 0)
+  assert.deepEqual(status.filter(value => value !== 'loading'), ['disconnected', 'connected', 'disconnected'])
+  assert.doesNotMatch(descriptor.template.content, /连接码|clipboard|\.token|copyCode/)
+})
+
+test('插件无响应不签发，迟到的旧请求不得满足第二次点击', async () => {
+  const { card, calls, messages, send, timeout } = setupCard()
+  card.connectPlugin()
+  timeout(3000)
+  assert.match(card.notice.value, /更新插件|从插件内发起/)
+  assert.equal(card.busy.value, false)
+  assert.deepEqual(calls, [])
+  card.connectPlugin()
+  assert.notEqual(messages[0][0].requestId, messages[1][0].requestId)
+  await send('PLUGIN_AUTH_READY', { requestId: messages[0][0].requestId, state: states[0] })
+  assert.deepEqual(calls, [])
+  timeout(3000)
+})
+
+test('插件长效授权走旧深链，确认后只清理原返回地址并仍可撤销', async () => {
+  const state = states[0]
+  const original = '/me?tab=account&plugin_connect=1&state=' + state + '#plugin-connection'
+  assert.equal(accountPageDestination(original), original)
+  const { card, calls, messages, route, send, cleared, revoked } = setupCard({ plugin_connect: '1', state }, original)
+  route.fullPath = '/me?tab=settings&plugin_connect=1&state=' + state
+  assert.deepEqual(calls, [])
+  route.fullPath = '/me?tab=credits&plugin_connect=1&state=' + state
+  card.ttlMode.value = 'permanent'
+  await card.connectPlugin()
+  assert.deepEqual(calls, ['permanent'])
+  assert.deepEqual(JSON.parse(JSON.stringify(messages)), [[{
+    source: 'KEDAIBIAO_WEB_AUTH', type: 'PLUGIN_AUTH_RESULT', state, token: 'fixture',
+    expires_at: '9999-12-31T23:59:59Z', ttl_mode: 'permanent', never_expires: true,
+  }, 'https://reader.example']])
+  assert.deepEqual(cleared, [])
+  await send('PLUGIN_AUTH_CONNECTED', { state })
+  assert.deepEqual(cleared, [original])
+  assert.equal(card.connections.value[0].never_expires, true)
+  await card.disconnect()
+  assert.deepEqual(revoked, ['all'])
   assert.equal(card.connections.value.length, 0)
 })
 
-test('插件确认页原址返回，长期授权只发往本页来源，非法 state 不带入消息', async () => {
-  const target = '/me?tab=account&plugin_connect=1&state=nonce-1#plugin-connection'
-  assert.equal(accountPageDestination(target), target)
-  for (const state of ['nonce-1', '', ['ambiguous'], 'contains a space']) {
+test('插件深链非法 state 与嵌入窗口均不能发起或签发', async () => {
+  for (const state of ['', ['ambiguous'], 'contains a space', 'short']) {
     const { card, calls, messages } = setupCard({ plugin_connect: '1', state })
+    await card.connectPlugin()
+    assert.deepEqual(calls, [])
     assert.deepEqual(messages, [])
-    card.ttlMode.value = 'permanent'
-    await card.createCode()
-    assert.deepEqual(calls, ['permanent'])
-    const expected = { source: 'KEDAIBIAO_WEB_AUTH', type: 'PLUGIN_AUTH_RESULT',
-      token: 'fixture', expires_at: '9999-12-31T23:59:59Z', ttl_mode: 'permanent', never_expires: true }
-    if (state === 'nonce-1') expected.state = state
-    assert.deepEqual(JSON.parse(JSON.stringify(messages)), [[expected, 'https://reader.example']])
-    assert.equal(card.connections.value.length, 1)
+    assert.match(card.notice.value, /重新发起/)
   }
+  const { card, calls, messages } = setupCard({}, '/me', { frame: true })
+  await card.connectPlugin()
+  assert.deepEqual(calls, [])
+  assert.deepEqual(messages, [])
 })
 
-test('网页只在签发后收到本页同一请求的成功回执才提示连接完成', async () => {
-  const { card, receive, window } = setupCard({ plugin_connect: '1', state: 'pending' })
-  const data = { source: 'KEDAIBIAO_EXTENSION', type: 'PLUGIN_AUTH_CONNECTED', state: 'pending' }
-  const event = { source: window, origin: window.location.origin, data }
-  receive(event)
-  assert.equal(card.notice.value, '')
-  await card.createCode()
-  const issuedNotice = card.notice.value
-  for (const bad of [{...event,source:{}}, {...event,origin:'https://example.test'}, {...event,data:{...data,state:'old'}}]) {
-    receive(bad)
-    assert.equal(card.notice.value, issuedNotice)
+test('插件未确认时撤回本次新授权，保留前一次已确认授权', async () => {
+  const { card, send, timeout, messages, revoked } = setupCard()
+  card.connectPlugin()
+  await send('PLUGIN_AUTH_READY', { requestId: messages[0][0].requestId, state: states[0] })
+  await send('PLUGIN_AUTH_CONNECTED', { state: states[0] })
+  card.connectPlugin()
+  await send('PLUGIN_AUTH_READY', { requestId: messages[2][0].requestId, state: states[1] })
+  timeout(15000)
+  await send('PLUGIN_AUTH_CONNECTED', { state: states[1] })
+  assert.deepEqual(revoked, [8])
+  assert.match(card.notice.value, /未确认/)
+  assert.deepEqual(card.connections.value.map(row => row.id), [7])
+})
+
+test('退出本页后迟到的签发结果不交给插件，并撤回该授权', async () => {
+  let finishPost
+  const waitForPost = new Promise(resolve => { finishPost = resolve })
+  const { card, send, messages, unmount, revoked } = setupCard({}, '/me', { waitForPost })
+  card.connectPlugin()
+  const signing = send('PLUGIN_AUTH_READY', { requestId: messages[0][0].requestId, state: states[0] })
+  unmount()
+  finishPost()
+  await signing
+  assert.equal(messages.length, 1)
+  assert.deepEqual(revoked, [7])
+})
+
+test('允许分析默认关闭，勾选后须新版插件及网站配合，旧网站返回的无效授权会撤销', async () => {
+  for (const mode of ['oldPlugin', 'oldServer', 'new']) {
+    const { card, calls, messages, send, revoked } = setupCard({}, '/me', { oldServer: mode === 'oldServer' })
+    assert.equal(card.allowAnalysis.value, false)
+    card.allowAnalysis.value = true
+    card.connectPlugin()
+    await send('PLUGIN_AUTH_READY', {
+      requestId: messages[0][0].requestId, state: states[0], panelAnalysis: mode !== 'oldPlugin',
+    })
+    assert.equal(calls.length, mode === 'oldPlugin' ? 0 : 1)
+    assert.equal(messages.length, mode === 'new' ? 2 : 1)
+    assert.deepEqual(revoked, mode === 'oldServer' ? [7] : [])
+    if (mode === 'new') {
+      await send('PLUGIN_AUTH_CONNECTED', { state: states[0] })
+      assert.equal(card.notice.value, CONFIRMED)
+    }
   }
-  receive(event)
-  assert.equal(card.notice.value, '插件已自动连接完成。')
 })

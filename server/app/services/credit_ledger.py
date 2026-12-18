@@ -16,9 +16,10 @@
   settled_amount, released_amount, created_at, updated_at, settled_at, released_at,
   UNIQUE(billing_key)
 
-``users.credits`` 是可立即使用的余额。预占时先从它扣掉；成功结算只是把
+``users.credits`` 是原账本总额。预占时先从它扣掉；成功结算只是把
 预占定性为实际消费（不再二次扣款），失败/取消或非知识差额才加回余额。
-因此 ``SUM(ledger_entries.amount)`` 始终应等于 ``users.credits``。
+因此 ``SUM(ledger_entries.amount)`` 始终应等于 ``users.credits``；有效可用额
+由 ``available_credits`` 从同一账本扣除已过期部分。
 """
 from __future__ import annotations
 
@@ -27,7 +28,10 @@ import os
 import sqlite3
 from collections.abc import Iterable
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from typing import Any, Iterator
+
+from . import credit_sources
 
 
 SEGMENT_A = "A"
@@ -67,7 +71,7 @@ def stored_subtitle_chars(conn: sqlite3.Connection, video_id: int) -> int:
     return len(str(_row_value(row, "content_text") or "").strip())
 
 
-def _subtitle_tier(config: dict[str, Any], chars: int) -> tuple[str, int]:
+def _validated_subtitle_tiers(config: dict[str, Any]) -> dict[str, int]:
     overrides = config.get("subtitle_tiers", {})
     if not isinstance(overrides, dict) or overrides.keys() - _DEFAULT_SUBTITLE_TIERS.keys():
         raise LedgerError("字幕字数档位配置无效，暂不可申请")
@@ -77,6 +81,27 @@ def _subtitle_tier(config: dict[str, Any], chars: int) -> tuple[str, int]:
     if (tiers["standard_max_chars"] >= tiers["long_max_chars"]
             or not 1 < tiers["long_multiplier"] < tiers["extra_long_multiplier"]):
         raise LedgerError("字幕字数档位配置无效，暂不可申请")
+    return tiers
+
+
+def _price_config() -> dict[str, Any]:
+    try:
+        config = json.loads(os.environ.get("BLIH_PHASE1_PRICES_JSON", ""))
+    except (ValueError, TypeError):
+        raise LedgerError("尚未配置一期价格，暂不可申请") from None
+    version = config.get("pricing_version") if isinstance(config, dict) else None
+    if not isinstance(version, str) or not version.strip():
+        raise LedgerError("尚未配置有效价格版本，暂不可申请")
+    return config
+
+
+def subtitle_price_tiers() -> dict[str, int]:
+    """返回报价使用的字幕字数档位。"""
+    return _validated_subtitle_tiers(_price_config())
+
+
+def _subtitle_tier(config: dict[str, Any], chars: int) -> tuple[str, int]:
+    tiers = _validated_subtitle_tiers(config)
     if chars <= tiers["standard_max_chars"]:
         return "standard", 1
     if chars <= tiers["long_max_chars"]:
@@ -95,13 +120,8 @@ def price_quote(
         raise LedgerError("未知计费项目")
     if type(subtitle_chars) is not int or not 0 <= subtitle_chars <= _MAX_INTEGER:
         raise LedgerError("字幕字数无效")
-    try:
-        config = json.loads(os.environ.get("BLIH_PHASE1_PRICES_JSON", ""))
-    except (ValueError, TypeError):
-        raise LedgerError("尚未配置一期价格，暂不可申请") from None
-    version = config.get("pricing_version") if isinstance(config, dict) else None
-    if not isinstance(version, str) or not version.strip():
-        raise LedgerError("尚未配置有效价格版本，暂不可申请")
+    config = _price_config()
+    version = config["pricing_version"]
     base_amount = config.get(normalized)
     if type(base_amount) is not int or base_amount <= 0:
         raise LedgerError("申请价格必须明确配置为正整数积分，暂不可申请")
@@ -162,6 +182,27 @@ def _user_credits(conn: sqlite3.Connection, user_id: int) -> int:
     return int(_row_value(row, "credits", 0))
 
 
+def _available_credits_at(conn: sqlite3.Connection, user_id: int, at: datetime) -> int:
+    available = credit_sources.available(conn, user_id, at)
+    if available is None:
+        raise LedgerError("用户不存在")
+    return available
+
+
+def available_credits(conn: sqlite3.Connection, user_id: int) -> int:
+    """给报价、余额显示使用的有效余额。"""
+    return _available_credits_at(conn, user_id, credit_sources.current_time())
+
+
+def wallet_breakdown(conn: sqlite3.Connection, user_id: int) -> dict[str, Any]:
+    """只读查询可用积分来源、下一批到期时间及已过期余额。"""
+    now = credit_sources.current_time()
+    wallet = credit_sources.replay(conn, user_id, now)
+    if wallet is None:
+        raise LedgerError("用户不存在")
+    return wallet.breakdown(now)
+
+
 def _entry_exists(conn: sqlite3.Connection, billing_key: str, entry_type: str) -> bool:
     return conn.execute(
         "SELECT 1 FROM ledger_entries WHERE billing_key=? AND entry_type=?",
@@ -181,14 +222,17 @@ def _insert_entry(
     segment: str | None,
     price_snapshot: dict[str, Any] | None,
     note: str | None,
+    created_at: datetime | None = None,
 ) -> None:
+    timestamp = created_at.astimezone(timezone.utc).replace(tzinfo=None).isoformat(sep=" ") if created_at else None
     conn.execute(
         """
         INSERT INTO ledger_entries
-        (user_id, entry_type, amount, balance_after, billing_key, job_id, segment, price_snapshot_json, note)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (user_id, entry_type, amount, balance_after, billing_key, job_id, segment, price_snapshot_json, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
         """,
-        (int(user_id), entry_type, int(amount), int(balance_after), billing_key, job_id, segment, _json(price_snapshot), note),
+        (int(user_id), entry_type, int(amount), int(balance_after), billing_key, job_id, segment,
+         _json(price_snapshot), note, timestamp),
     )
 
 
@@ -233,9 +277,11 @@ def reserve_hold(
         amount = quote.get("amount")
         if quote.get("segment") != segment or isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
             raise LedgerError("无效价格快照")
+        now = credit_sources.current_time()
+        available = _available_credits_at(conn, user_id, now)
+        if available < amount:
+            raise LedgerError(f"积分不足：需要 {amount}，可用 {available}")
         balance = _user_credits(conn, user_id)
-        if balance < amount:
-            raise LedgerError(f"积分不足：需要 {amount}，可用 {balance}")
         if balance:
             migrate_opening_balances(conn, [user_id])
         balance_after = balance - amount
@@ -251,9 +297,9 @@ def reserve_hold(
         _insert_entry(
             conn, user_id=user_id, entry_type="reserve", amount=-amount,
             balance_after=balance_after, billing_key=billing_key, job_id=job_id,
-            segment=storage_segment, price_snapshot=quote, note=note or "任务启动预占",
+            segment=storage_segment, price_snapshot=quote, note=note or "任务启动预占", created_at=now,
         )
-        return {"billing_key": billing_key, "hold_status": "reserved", "reserved_amount": amount, "available_credits": balance_after, "reused": False}
+        return {"billing_key": billing_key, "hold_status": "reserved", "reserved_amount": amount, "available_credits": available - amount, "reused": False}
 
 
 def settle_hold(
@@ -290,13 +336,14 @@ def settle_hold(
             target_amount = reserved if actual_amount is None else int(actual_amount)
         if target_amount < 0 or target_amount > reserved:
             raise LedgerError("结算金额必须在 0 到预占金额之间")
+        now = credit_sources.current_time()
         # 同一事务先插零额结算标记；唯一键同时守住 worker 恢复的重复回调。
         if not _entry_exists(conn, billing_key, "settle"):
             balance = _user_credits(conn, user_id)
             _insert_entry(
                 conn, user_id=user_id, entry_type="settle", amount=0, balance_after=balance,
                 billing_key=billing_key, job_id=_row_value(hold, "job_id"), segment=segment,
-                price_snapshot=snapshot, note=note or "正式产物发布，预占转为结算",
+                price_snapshot=snapshot, note=note or "正式产物发布，预占转为结算", created_at=now,
             )
         refund = reserved - target_amount
         balance_after = _user_credits(conn, user_id)
@@ -309,6 +356,7 @@ def settle_hold(
                 conn, user_id=user_id, entry_type="release", amount=refund, balance_after=balance_after,
                 billing_key=billing_key, job_id=_row_value(hold, "job_id"), segment=segment,
                 price_snapshot=snapshot, note="非知识结算差额释放" if non_knowledge else "结算差额释放",
+                created_at=now,
             )
         conn.execute(
             """
@@ -319,11 +367,13 @@ def settle_hold(
             """,
             (target_amount, refund, billing_key),
         )
-        return {"billing_key": billing_key, "hold_status": "settled", "settled_amount": target_amount, "released_amount": refund, "available_credits": balance_after, "reused": False}
+        return {"billing_key": billing_key, "hold_status": "settled", "settled_amount": target_amount,
+                "released_amount": refund, "available_credits": _available_credits_at(conn, user_id, now),
+                "reused": False}
 
 
 def release_hold(conn: sqlite3.Connection, *, billing_key: str, reason: str) -> dict[str, Any]:
-    """失败、取消或封禁时完整释放；重复终态回调不重复返钱。"""
+    """按原来源与有效期完整释放，重复回调不重复退款。"""
     with _atomic(conn):
         hold = conn.execute("SELECT * FROM ledger_holds WHERE billing_key=?", (billing_key,)).fetchone()
         if hold is None:
@@ -337,12 +387,14 @@ def release_hold(conn: sqlite3.Connection, *, billing_key: str, reason: str) -> 
         user_id = int(_row_value(hold, "user_id"))
         if _entry_exists(conn, billing_key, "release"):
             raise LedgerError("释放分录已存在，账本状态异常")
+        now = credit_sources.current_time()
         balance_after = _user_credits(conn, user_id) + amount
         conn.execute("UPDATE users SET credits=? WHERE id=?", (balance_after, user_id))
         _insert_entry(
             conn, user_id=user_id, entry_type="release", amount=amount, balance_after=balance_after,
             billing_key=billing_key, job_id=_row_value(hold, "job_id"), segment=_row_value(hold, "segment"),
-            price_snapshot=json.loads(_row_value(hold, "price_snapshot_json", "{}") or "{}"), note=reason,
+            price_snapshot=json.loads(_row_value(hold, "price_snapshot_json", "{}") or "{}"),
+            note=reason, created_at=now,
         )
         conn.execute(
             """
@@ -351,7 +403,8 @@ def release_hold(conn: sqlite3.Connection, *, billing_key: str, reason: str) -> 
             """,
             (amount, billing_key),
         )
-        return {"billing_key": billing_key, "hold_status": "released", "released_amount": amount, "available_credits": balance_after, "reused": False}
+        return {"billing_key": billing_key, "hold_status": "released", "released_amount": amount,
+                "available_credits": _available_credits_at(conn, user_id, now), "reused": False}
 
 
 def adjust_credits(conn: sqlite3.Connection, *, user_id: int, amount: int, billing_key: str, note: str) -> dict[str, Any]:
@@ -361,25 +414,30 @@ def adjust_credits(conn: sqlite3.Connection, *, user_id: int, amount: int, billi
     amount = int(amount)
     with _atomic(conn):
         existing = conn.execute(
-            "SELECT user_id, amount, balance_after FROM ledger_entries WHERE billing_key=? AND entry_type='admin_adjust'",
+            "SELECT user_id, amount FROM ledger_entries WHERE billing_key=? AND entry_type='admin_adjust'",
             (billing_key,),
         ).fetchone()
         if existing is not None:
             if int(_row_value(existing, "user_id")) != int(user_id) or int(_row_value(existing, "amount")) != amount:
                 raise LedgerError("操作键已绑定其它账号或积分金额")
-            return {"billing_key": billing_key, "amount": int(_row_value(existing, "amount", 0)), "available_credits": int(_row_value(existing, "balance_after", 0)), "reused": True}
+            return {"billing_key": billing_key, "amount": int(_row_value(existing, "amount", 0)),
+                    "available_credits": available_credits(conn, user_id), "reused": True}
+        now = credit_sources.current_time()
         balance = _user_credits(conn, user_id)
         balance_after = balance + amount
         if balance_after < 0:
             raise LedgerError("管理员调整不能让余额为负")
+        if amount < 0 and _available_credits_at(conn, user_id, now) < -amount:
+            raise LedgerError("管理员调整不能超过可用余额")
         if balance:
             migrate_opening_balances(conn, [user_id])
         conn.execute("UPDATE users SET credits=? WHERE id=?", (balance_after, int(user_id)))
         _insert_entry(
             conn, user_id=user_id, entry_type="admin_adjust", amount=amount, balance_after=balance_after,
-            billing_key=billing_key, job_id=None, segment=None, price_snapshot=None, note=note,
+            billing_key=billing_key, job_id=None, segment=None, price_snapshot=None, note=note, created_at=now,
         )
-        return {"billing_key": billing_key, "amount": amount, "available_credits": balance_after, "reused": False}
+        return {"billing_key": billing_key, "amount": amount,
+                "available_credits": _available_credits_at(conn, user_id, now), "reused": False}
 
 
 def signup_bonus_amount() -> int:
@@ -403,8 +461,8 @@ def signup_bonus_billing_key(user_id: int) -> str:
     return f"signup_bonus:{int(user_id)}"
 
 
-def grant_signup_bonus(conn: sqlite3.Connection, *, user_id: int) -> dict[str, Any]:
-    """邮箱首次验证赠分，复用不可变 admin_adjust 分录及用户专属操作键。"""
+def grant_signup_bonus(conn: sqlite3.Connection, *, user_id: int, verification_method: str = "email") -> dict[str, Any]:
+    """身份首次验证赠分，复用不可变 admin_adjust 分录及用户专属操作键。"""
     amount = signup_bonus_amount()
     billing_key = signup_bonus_billing_key(user_id)
     with _atomic(conn):
@@ -415,9 +473,10 @@ def grant_signup_bonus(conn: sqlite3.Connection, *, user_id: int) -> dict[str, A
         if existing is not None:
             # 老用户按当时的金额领取过，配置变动也视为已完成。
             amount = int(_row_value(existing, "amount"))
+        method_label = "手机号" if verification_method == "phone" else "邮箱"
         return adjust_credits(
             conn, user_id=int(user_id), amount=amount, billing_key=billing_key,
-            note=f"邮箱验证通过赠送{amount}站内积分",
+            note=f"{method_label}验证通过赠送{amount}站内积分",
         )
 
 

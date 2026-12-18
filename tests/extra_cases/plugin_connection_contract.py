@@ -52,7 +52,11 @@ with account_test_client(appmain.create_app) as client:
   assert catalogue_tables == {
    'library_index', 'library_index_changes', 'library_static_state', 'library_transcript_search',
   }
-  assert protected_before['tables'] - len(catalogue_tables) == 89
+  phone_tables = {row['name'] for row in db.execute(
+   "SELECT name FROM sqlite_schema WHERE type='table' AND name GLOB 'phone_*'"
+  )}
+  assert phone_tables == {'phone_auth_attempts'}
+  assert protected_before['tables'] - len(catalogue_tables | phone_tables) == 89
   assert len(protected_before['protected']) == 21
   before=[dict(x) for x in db.execute('SELECT * FROM users ORDER BY id').fetchall()];sessions=[dict(x) for x in db.execute('SELECT * FROM sessions ORDER BY token').fetchall()]
   ensure_schema(db);ensure_schema(db)
@@ -65,6 +69,19 @@ with account_test_client(appmain.create_app) as client:
   stored_grant=db.execute('SELECT * FROM extension_authorizations WHERE user_id=?',(user,)).fetchone();check('hash-only-storage',stored_grant['token_hash']==hashlib.sha256(token.encode()).hexdigest() and token not in json.dumps(dict(stored_grant)))
  r=client.get('/api/me',headers=h);data=r.json();check('finite-identity',r.status_code==200 and data.get('id')==user and data.get('extension_authorization',{}).get('kind')=='extension' and data['extension_authorization']['expires_at']==grant['expires_at'])
  check('finite-me-no-balance-or-secret',not {'credits','password_hash','token_hash','scopes_json'}&data.keys())
+ # 升级后的插件只允许按需读自己的可用总数，零也必须返回，登录凭据与账本不可见。
+ with database.get_db() as db:
+  original=db.execute("SELECT credits FROM users WHERE id=?",(user,)).fetchone()["credits"]
+  db.execute("UPDATE users SET credits=67 WHERE id=?",(user,))
+ balance=client.get('/api/me?include_credits=1&user_id='+str(other),headers=h)
+ check('opt-in-only-own-balance',balance.status_code==200 and balance.json()=={**data,'credits':67})
+ assert 'no-store' in balance.headers['cache-control']
+ with database.get_db() as db:
+  db.execute("UPDATE users SET credits=0 WHERE id=?",(user,))
+ assert client.get('/api/me?include_credits=1',headers=h).json()=={**data,'credits':0}
+ with database.get_db() as db:
+  db.execute("UPDATE users SET credits=? WHERE id=?",(original,user))
+ assert 'credits' not in client.get('/api/me',headers=h).json()
  endpoint = '/api/me/extension-authorizations'
  for invalid in ('forever', '', [], None):
   assert client.post(endpoint, headers=web, json={'ttl_mode': invalid}).status_code == 400

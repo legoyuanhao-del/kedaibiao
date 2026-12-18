@@ -23,25 +23,25 @@ const screenshot='模拟前言00:01 第一段01:41 第二段02:24 第三段05:05
 env.c.flat=screenshot;const p=env.run('splitTimedMaterial(flat)');check(p.rows.length===12,'用户时间序列平文复现12条含重复');check(p.prefix+p.rows.map(r=>r.label+r.text).join('')===screenshot,'截图文本结构复现保全部前言尾文')
 const html=env.run('knownProject=null;renderMaterialConclusion({summary:flat,outline:[],source:"bilibili"})')
 check((html.match(/class="blih-material-time-row"/g)||[]).length===12,'无outline显示每时间一行')
-check(html.includes('按原文时间分行')&&!html.includes('查看原始摘要全文'),'机械来源保留且不重复折叠原文')
+check(html.includes('<details class="blih-original-summary"><summary>查看原始摘要全文') && html.includes('按原文时间分行'),'无结构原始摘要收起，展开后保留机械时间行')
 env.c.flat=cases[5];const safe=env.run('renderTimedMaterial(flat)');check(safe.includes('&lt;img')&&!safe.includes('<img'),'平文安全转义')
 const real=env.run('knownProject=projectFixture;renderMaterialConclusion({summary:"fallback"})');check((real.match(/data-seek=/g)||[]).length===12,'真实outline12时间不丢');check(!real.includes('按原文时间分行'),'真实outline优先不靠平文再造');check((real.match(/data-seek="601"/g)||[]).length===2&&(real.match(/data-seek="1201"/g)||[]).length===2,'真实重复10:01及20:01保留')
 for(const kind of ['model','analysis'])for(const logged of [false,true]){
  const e=make(pi,logged);await e.run(`activePanelTab="${kind}";panelRenderToken=1;${kind==='model'?'renderModelSummaryTab(1)':'renderAnalysisTab(1)'}`)
  check(e.out.at(-1).html.includes('资料已收录')&&e.out.at(-1).html.includes('待分析'),'真实双缺分别待分析')
  check(e.out.at(-1).html.includes('资格尚待判定'),'未分类不冒充可分析')
- check(logged ? e.out.at(-1).html.includes('去网页查看分析入口') : e.run('needsAccount'),'身份引导独立')
+ check(logged ? e.out.at(-1).html.includes('data-reading-guide="analysis"') : e.run('needsAccount'),'身份引导独立')
  check(!e.requests.some(r=>r.method&&r.method!=='GET'),'缺结果无写无模型')
 }
 for(const [p,state] of [[null,'unavailable'],[{video:{},classification:{knowledge_status:'non_knowledge'}},'restricted'],[{video:{},merge_guidance:{merge_required:true}},'merge'],[{video:{},transcript:null},'missing-material']]){
- env.c.subject=p;for(const kind of ['model','analysis']){const g=env.run(`missingReadingGuide(subject,"${kind}",false)`);check(g.state===state,'状态独立:'+state);if(state!=='unavailable')check(!g.actions.includes('collect')&&!g.actions.includes('analyze')&&!g.actions.includes('login'),'受限不装可分析:'+state)}
+ env.c.subject=p;for(const kind of ['model','analysis']){const g=env.run(`missingReadingGuide(subject,"${kind}",false)`);check(g.state===state,'状态独立:'+state);if(state!=='unavailable')check(!g.actions.includes('collect')&&!g.actions.includes('analysis')&&!g.actions.includes('login'),'受限不装可分析:'+state)}
 }
 for(const id of ['266','273','66']){
  const e=make(prior[id]);await e.run('activePanelTab="analysis";panelRenderToken=1;renderAnalysisTab(1)');check(e.out.at(-1).html.includes('blih-reading-content')&&!e.out.at(-1).html.includes('data-reading-guide'),'匿名已有解读不被CTA挡住'+id)
  await e.run('activePanelTab="model";activeFormalSubTab="full";panelRenderToken=2;renderModelSummaryTab(2)');check(e.out.at(-1).html.includes('保存MD')&&!e.out.at(-1).html.includes('data-reading-guide'),'匿名已有全文不被CTA挡住'+id)
 }
 for(const keep of ['formal_summary','analyses']){
- const subject=structuredClone(pi);subject[keep]=prior['266'][keep];const e=make(subject);const missing=keep==='formal_summary'?'analysis':'model';await e.run(`activePanelTab="${missing}";panelRenderToken=1;${missing==='model'?'renderModelSummaryTab(1)':'renderAnalysisTab(1)'}`);check(e.out.at(-1).html.includes('仍可')||e.out.at(-1).html.includes('可切换阅读'),'只有另一项结果不装全完成')
+ const subject=structuredClone(pi);subject[keep]=prior['266'][keep];const e=make(subject);const missing=keep==='formal_summary'?'analysis':'model';await e.run(`activePanelTab="${missing}";panelRenderToken=1;${missing==='model'?'renderModelSummaryTab(1)':'renderAnalysisTab(1)'}`);check(e.out.at(-1).html.includes('待分析') && !e.out.at(-1).html.includes('可一并申请'),'另一项可用时只提示当前缺项')
 }
 for(const tab of ['model','analysis'])for(const status of [404,500]){
  const e=make();e.c.code=status;e.run('loadProjectDetailForPanel=async()=>{let e=new Error("failure");e.status=code;throw e}');await e.run(`activePanelTab="${tab}";panelRenderToken=1;${tab==='model'?'renderModelSummaryTab(1)':'renderAnalysisTab(1)'}`);check(e.states.at(-1).kind===(status===404?'empty':'error'),'404/500区分');check((e.out.at(-1).html.includes('data-reading-guide'))===(status===404),'失败不显示收录分析CTA')

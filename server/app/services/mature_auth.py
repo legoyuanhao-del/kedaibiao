@@ -1,7 +1,6 @@
-"""L8 正式邮箱账号接入。
+"""正式邮箱和短信账号接入。
 
-会话、注册、验证邮件和重置密码都交给 SuperTokens Core；业务库只保存 Core 用户 ID
-与已验证邮箱。未配置 Core 时绝不退回旧手机号密码，受保护接口明确返回 503。
+会话、邮箱身份和短信验证码由 SuperTokens Core 管理；旧手机号密码入口继续关闭。
 """
 from __future__ import annotations
 
@@ -195,9 +194,14 @@ def _configured_external_delivery():
     return None
 
 
+def _email_signup_enabled() -> bool:
+    """只限制创建邮箱账号，保留已有账号的登录、验证和找回。"""
+    return os.getenv("BLIH_EMAIL_SIGNUP_ENABLED", "true").strip().lower() == "true"
+
+
 async def account_service_status() -> dict[str, Any]:
     """匿名界面使用的只读状态；不返回地址、密钥、底层异常或用户信息。"""
-    from .public_account_mode import enabled, status
+    from .public_account_mode import enabled, phone_trial, status
     if not enabled():
         return status()
     try:
@@ -213,14 +217,24 @@ async def account_service_status() -> dict[str, Any]:
             available = response.status_code == 200 and response.text.strip() == "Hello"
         except Exception:
             pass
+    from .phone_sms import enabled as sms_available
+    phone_available = available and sms_available()
+    if phone_trial():
+        if not phone_available:
+            return {**status(), "message": "手机试用服务暂不可用，已有内容仍可阅读。"}
+        return {**status(), "public_accounts_enabled": True, "phone_available": True, "phone_trial": True,
+                "message": "当前仅对指定手机号开放试用。"}
     if not available:
         message = "账号服务暂不可用，请稍后重试；文章和动画仍可阅读。"
+    elif phone_available:
+        message = "可用手机号接收验证码登录；已有邮箱账号仍可登录。"
     elif not email_available:
         message = "验证邮件服务尚未接通真实邮箱，暂不能注册或重发邮件；已有账号仍可登录。"
     else:
         message = "账号服务可用。验证邮件交给邮件服务后，请到邮箱完成验证。"
-    return {"public_accounts_enabled": True, "login_available": available, "registration_available": available and email_available,
-            "email_available": email_available, "message": message}
+    return {"public_accounts_enabled": True, "login_available": available,
+            "registration_available": available and email_available and _email_signup_enabled(),
+            "email_available": email_available, "phone_available": phone_available, "message": message}
 
 
 def revoke_extension_authorizations_for_business_user(user_id: int, *, action: str) -> int:
@@ -272,8 +286,8 @@ def grant_signup_bonus_for_verified_user(
         return None
     with get_db() as db:
         db.execute("BEGIN IMMEDIATE")
-        user = db.execute("SELECT id FROM users WHERE auth_user_id=?", (auth_user_id,)).fetchone()
-        if not user or (business_user_id is not None and int(user["id"]) != int(business_user_id)):
+        user = db.execute("SELECT * FROM users WHERE auth_user_id=?", (auth_user_id,)).fetchone()
+        if not user or user.get("phone_masked") or (business_user_id is not None and int(user["id"]) != int(business_user_id)):
             return None
         db.execute("UPDATE users SET email_verified=1 WHERE id=?", (user["id"],))
         return grant_signup_bonus(db, user_id=int(user["id"]))
@@ -317,6 +331,8 @@ def _emailpassword_api_override(original_implementation):
     async def sign_up_post(form_fields, tenant_id, session, should_try_linking_with_session_user, api_options, user_context):
         from supertokens_python.recipe.emailpassword.utils import default_email_validator
         from supertokens_python.types import GeneralErrorResponse
+        if not _email_signup_enabled():
+            return GeneralErrorResponse("邮箱新注册暂未开放，请使用手机号注册。")
         values = {field.id: field.value for field in form_fields}
         error = await default_email_validator(values.get('email'), tenant_id)
         if error:
@@ -356,7 +372,7 @@ def _emailpassword_api_override(original_implementation):
                 if not email:
                     return WrongCredentialsError()
                 field.value = email
-        return await original_signin(form_fields, tenant_id, session, should_try_linking_with_session_user, api_options, user_context)
+        return await original_signin(form_fields, tenant_id, None, False, api_options, user_context)
 
     original_implementation.sign_up_post = sign_up_post
     original_implementation.sign_in_post = sign_in_post
@@ -431,6 +447,7 @@ def initialise() -> None:
     from supertokens_python.ingredients.emaildelivery.types import EmailDeliveryConfig
     from supertokens_python.recipe import emailpassword, emailverification, session
     from .account_identity import validate_username, validate_login_identifier
+    from .phone_identity import browser_session_transfer, core_recipe, sessions_enabled
     local_mailbox = os.getenv("BLIH_LOCAL_MAILBOX_DIR", "").strip()
     external_delivery = _configured_external_delivery()
     # 优先级：本机 mailbox（仅隔离验收）→ 应用级 SMTP（配置齐全才启用）→ 不配置
@@ -461,13 +478,20 @@ def initialise() -> None:
                 override=emailverification.InputOverrideConfig(apis=_emailverification_api_override),
                 email_delivery=delivery,
             ),
-            session.init(override=session.InputOverrideConfig(apis=_session_api_override)),
-        ],
+            session.init(
+                override=session.InputOverrideConfig(apis=_session_api_override),
+                get_token_transfer_method=browser_session_transfer,
+            ),
+        ] + ([core_recipe()] if sessions_enabled() else []),
     )
 
 
 async def resolve_user(request: Request) -> dict[str, Any] | None:
     if not configured():
+        return None
+    # 站点开关先于浏览器的续期 SDK 启动，不读取个人 Cookie。
+    public_get = getattr(request, "method", None) == "GET" and not request.headers.get("authorization")
+    if public_get and request.url.path == "/api/auth-status":
         return None
     try:
         from supertokens_python.recipe.session.framework.fastapi import verify_session
@@ -483,6 +507,9 @@ async def resolve_user(request: Request) -> dict[str, Any] | None:
     except Exception as exc:
         from supertokens_python.recipe.session.exceptions import TryRefreshTokenError, UnauthorisedError
         if isinstance(exc, TryRefreshTokenError):
+            # 续期期间只有公开列表可按匿名身份读取；个人资料、报价、写入和显式凭据不降级。
+            if public_get and request.url.path == "/api/videos":
+                return None
             # 刷新指令不是匿名身份，也不是彻底失效；由外层返回SDK标准刷新响应。
             request.state.account_session_needs_refresh = True
             request.state.account_session_refresh_error = exc
@@ -501,23 +528,50 @@ async def resolve_user(request: Request) -> dict[str, Any] | None:
     from supertokens_python.asyncio import get_user
     from supertokens_python.recipe.emailverification.asyncio import is_email_verified
     core_user = await get_user(auth_user_id)
-    emails = list(getattr(core_user, "emails", []) or []) if core_user else []
-    email = str(emails[0]).strip().lower() if emails else None
+    if not core_user:
+        return None
+    from .phone_identity import resolve_session_identity
+    recipe_user_id = container.get_recipe_user_id()
+    login_method = next((item for item in core_user.login_methods if item.recipe_user_id == recipe_user_id), None)
+    if login_method is None:
+        return None
+    if login_method.recipe_id == "passwordless":
+        try:
+            user = resolve_session_identity(core_user, recipe_user_id)
+        except HTTPException as exc:
+            if exc.status_code == 503:
+                raise AuthCoreUnavailable("手机号身份服务暂不可用") from None
+            raise
+        if user:
+            request.state.account_identified_user_id = int(user["id"])
+        return user
+    from .public_account_mode import phone_trial
+    if phone_trial():
+        return None
+    email = (login_method.email or "").strip().lower()
+    from app.core.database import get_db
+    lookup = "SELECT * FROM users WHERE auth_user_id=?"
+    if login_method.recipe_id != "emailpassword" or not email:
+        # SDK 将无邮箱判为 email verified。邮箱账号必须实际有 Core 邮箱，
+        # 不能用历史业务库缓存或 SDK 的无邮箱结果代替当前邮箱身份。
+        return None
     # emailverification SDK 0.31.3 要求 RecipeUserId，而业务表和 Core 用户查询
     # 仍使用稳定的字符串 user id；两者不能混传。
-    verified = bool(await is_email_verified(container.get_recipe_user_id()))
-    from app.core.database import get_db
+    verified = bool(await is_email_verified(recipe_user_id, email=email))
     from app.services.credit_ledger import grant_signup_bonus, has_signup_bonus
 
     def identity_changed(row: dict[str, Any]) -> bool:
         return (email or row["email"]) != row["email"] or int(row["email_verified"]) != int(verified)
 
-    lookup = "SELECT * FROM users WHERE auth_user_id=?"
     with get_db() as db:
         user = db.execute(lookup, (auth_user_id,)).fetchone()
+        if user and user.get("phone_masked"):
+            return None
         if user is None or identity_changed(user) or (verified and not has_signup_bonus(db, int(user["id"]))):
             db.execute("BEGIN IMMEDIATE")
             user = db.execute(lookup, (auth_user_id,)).fetchone()
+            if user and user.get("phone_masked"):
+                return None
             if user is None:
                 if email and db.execute("SELECT 1 FROM users WHERE lower(email)=? AND auth_user_id IS NULL", (email,)).fetchone():
                     raise HTTPException(409, "旧账号需管理员受控绑定；原积分与历史已保留")

@@ -5,7 +5,7 @@
   <img src="docs/media/badges/browser.svg" alt="Browser Extension · Chromium">
   <img src="docs/media/badges/chrome.svg" alt="Chrome Web Store · 可安装">
   <img src="docs/media/badges/edge.svg" alt="Edge Add-ons · 可安装">
-  <img src="docs/media/badges/direct.svg" alt="官网直下 · 0.1.57">
+  <img src="docs/media/badges/direct.svg" alt="官网直下 · 0.1.60">
 </p>
 <p align="center"><a href="https://kedaibiao.legogogogo.cn/">在线知识库</a> · <a href="#第一步-获取浏览器插件">获取浏览器插件</a></p>
 
@@ -15,11 +15,18 @@
 
 ## 第一步 获取浏览器插件
 
-[Chrome Web Store 安装](https://chromewebstore.google.com/detail/kfodldmdflnganlijjablfghaplebmnd) · [Edge Add-ons 安装](https://microsoftedge.microsoft.com/addons/detail/kbjfnakjadpmlghlhjopagkkgfhamklb) · [官网下载 0.1.57 安装包](https://kedaibiao.legogogogo.cn/api/extension/download)。
+[Chrome Web Store 安装](https://chromewebstore.google.com/detail/kfodldmdflnganlijjablfghaplebmnd) · [Edge Add-ons 安装](https://microsoftedge.microsoft.com/addons/detail/kbjfnakjadpmlghlhjopagkkgfhamklb) · [官网下载 0.1.60 安装包](https://kedaibiao.legogogogo.cn/api/extension/download)。
 
 官网下载包适用于支持加载本地扩展的 Chromium 内核浏览器。解压 ZIP，在扩展管理页打开开发者模式，加载含 `manifest.json` 的目录。
 
 安装后，打开一条已整理的 B 站视频，右侧面板就会显示这期已有的资料。
+
+使用官网版 0.1.60 时，登录[个人中心](https://kedaibiao.legogogogo.cn/me?tab=credits#plugin-connection)，在「积分与插件」里点击「连接插件」，无需手输连接码。升级后请刷新官网和已打开的 B 站页面。浏览器商店版本可能晚于官网。
+
+- **收录**保存视频资料。只想看已有内容，可以直接阅读。
+- **在网页深读**打开官网阅读页，适合看完整专题和大幅动画。
+
+要在插件里申请分析，请在个人中心勾选「允许在插件中确认积分分析」再连接。打开「全文梳理」或「专题分析」，从缺少内容的页面发起申请。在弹窗核对分 P、可用积分和 AI 处理费。灰色「已有」行可直接阅读，不重复收费。两页都能查看进度，生成后自动显示结果。原连接仍可阅读、收录。
 
 | 你想弄清什么 | 可以怎么看 |
 |---|---|
@@ -28,7 +35,7 @@
 | 前面讲的例子和后面的结论有什么关系？ | 看**全文梳理**，按逻辑把散落在不同时间的内容放到一起。 |
 | 讲者为什么这么判断？ | 打开**专题解读**，看论据、推理和分歧。新生成的专题会把人物、术语和需要核对的地方放在文末。 |
 
-下面两条实录切换同一组页签，中间的说明随当前页签变化。
+以下实录展示较早版本的阅读页签。顶部操作以安装版本为准。
 
 <p align="center">
   <a href="docs/media/case-tabs.gif">
@@ -91,7 +98,7 @@
 
 **隐私。** 课代表是独立第三方工具。打开视频时，浏览器插件用视频标识查询已有资料；主动点击收录或确认批量导入时，才上传视频资料、可用字幕与章节，保存的资料可能进入公开知识库。[隐私说明](https://kedaibiao.legogogogo.cn/privacy.html)
 
-**AI 处理费。** 已有公开成品免费阅读。申请缺项时先预占积分，成功生成才结算相应的 AI 处理费，失败退回相应预占。当前公开站可匿名阅读，暂未开放注册、登录与新生成申请。
+**AI 处理费。** 已有公开成品免费阅读。申请缺项时先预占积分，成功生成才结算相应的 AI 处理费，失败退回相应预占。官网支持匿名阅读。用手机号完成首次验证会自动注册。已有邮箱账号仍可登录。具体价格和字数分档见个人中心的「积分与插件」，以提交前的报价为准。
 
 ### 开发者自部署
 
@@ -121,7 +128,7 @@ python -m uvicorn app.main:app --app-dir server --host 127.0.0.1 --port 8000
 
 ### 从阅读到生成
 
-- **插件**　在 Chrome 或 Edge 的扩展管理页开启开发者模式，加载 `extension/`。仓库内的 0.1.57 使用本版送审的服务域和权限。直接加载它会使用该版配置的服务，单独启动本地网站不会改变扩展连接目标。
+- **插件**　在 Chrome 或 Edge 的扩展管理页开启开发者模式，加载 `extension/`。直接加载时会使用插件包内配置的服务。单独启动本地网站不会改变扩展连接目标。
 - **账号**　默认关闭公众账号入口。自建完整账号服务需要 SuperTokens Core、它的 PostgreSQL、同源 API/网站配置和邮箱验证投递。安装与配置参考 [部署示例](deploy/production/README.md) 和 [发信说明](docs/account-mail-configuration.md)。
 - **生成**　Web 负责入队，Worker 执行。先按 `config/llm.example.json` 在本机配置 `config/llm.json` 的厂商、模型和任务路由。另开终端，在相同根目录激活虚拟环境并加载同一份环境变量，然后执行 `PYTHONPATH=server python -m app.worker`。已有解读可免费阅读，成功生成缺项才结算 AI 处理费积分。
 - **动画**　v2 动画从当前专题冻结输入，制作端通过固定接口交付。仓库提供框架和工具，作品单独保存。参见 [动画制作接口](docs/motion-maker-interface.md)。

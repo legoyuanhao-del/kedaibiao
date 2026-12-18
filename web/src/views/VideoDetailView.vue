@@ -6,7 +6,7 @@ import HelpTooltip from '@/components/HelpTooltip.vue'
 import { readingCue } from '@/utils/readingCues.js'
 import { vReadingTab } from '@/directives/readingTab.js'
 import { createDetailScrollMemory } from '@/utils/detailScroll.js'
-import { desktopParagraphOverview, extractParagraphOverview, stripParagraphLead, paragraphOrigin, legacyParagraphDisplay } from '@/utils/paragraphDisplay.js'
+import { desktopParagraphOverview, stripParagraphLead, paragraphOrigin, legacyParagraphDisplay } from '@/utils/paragraphDisplay.js'
 import ReadingDirectory from '@/components/reading/ReadingDirectory.vue'
 import { useReadingDirectory } from '@/composables/useReadingDirectory.js'
 import { useMobileDetailNavigation } from '@/composables/useMobileDetailNavigation.js'
@@ -19,6 +19,8 @@ import { readingGuide } from '@/utils/readingGuide.js'
 import { legacyArticleSections, legacyClaimTargets } from '@/utils/legacyReading.js'
 import ReadingGuide from '@/components/reading/ReadingGuide.vue'
 import TimelineOutline from '@/components/reading/TimelineOutline.vue'
+import TranscriptReader from '@/components/reading/TranscriptReader.vue'
+import { storedReadingChapters } from '@/utils/transcriptReading.js'
 import StructuredSummary from '@/components/StructuredSummary.vue'
 import StructuredAnalysis from '@/components/StructuredAnalysis.vue'
 import OfficialAnalysisRequest from '@/components/OfficialAnalysisRequest.vue'
@@ -201,45 +203,10 @@ onUnmounted(() => { toolsLayoutObserver?.disconnect(); cancelAnimationFrame(tool
 
 const transcriptRef = ref(null)
 
-// 7A：合并单元（merge_map 非空）判断 + 字幕分P 边界分割线
-const isMergedUnit = computed(() => Boolean(d.mergeMap && d.mergeMap.length))
-const mergeMapSorted = computed(() => {
-  if (!isMergedUnit.value) return []
-  return [...d.mergeMap].sort((a, b) => (Number(a.order_index) || 0) - (Number(b.order_index) || 0))
-})
-// 每段字幕所在源分P（按 merge_map.time_offset_sec 定位），并在 part 交界处标记分割线
-const transcriptRows = computed(() => {
-  const segs = d.transcriptSegments
-  if (!isMergedUnit.value) {
-    return segs.map((seg, idx) => ({ seg, idx, href: videoAt(seg.from ?? seg.start), partStart: false, partLabel: '', partNo: '' }))
-  }
-  const map = mergeMapSorted.value
-  const offsets = map.map((m) => Number(m.time_offset_sec) || 0)
-  const partIndexOf = (sec) => {
-    let pi = 0
-    for (let i = 0; i < offsets.length; i += 1) {
-      if (offsets[i] <= sec) pi = i
-      else break
-    }
-    return pi
-  }
-  return segs.map((seg, idx) => {
-    const from = Number(seg.from ?? seg.start ?? 0)
-    const pi = partIndexOf(from)
-    const prevFrom = idx > 0 ? Number(segs[idx - 1].from ?? segs[idx - 1].start ?? 0) : -1
-    const prevPi = idx > 0 ? partIndexOf(prevFrom) : -1
-    const partStart = idx > 0 && pi !== prevPi
-    const entry = map[pi] || {}
-    return {
-      seg,
-      idx,
-      href: videoAt(seg.from ?? seg.start),
-      partStart,
-      partLabel: partStart ? `以下来自原 P${entry.page_number ?? '?'}` : '',
-      partNo: entry.page_number != null ? String(entry.page_number) : '',
-    }
-  })
-})
+// 合并稿和字幕定位共用源分P映射。
+const isMergedUnit = computed(() => Boolean(d.mergeMap?.length))
+const mergeMapSorted = computed(() => [...(d.mergeMap || [])]
+  .sort((a, b) => (Number(a.order_index) || 0) - (Number(b.order_index) || 0)))
 const overviewExportTabs = ref(['formal', 'analysis'])
 function updateHeadHeight() {
   const el = stickyHead.value
@@ -263,7 +230,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateHeadHeight)
 })
 
-const canRunLLM = computed(() => !auth.accountsClosed && auth.isLoggedIn)
+const canRunLLM = computed(() => auth.accountActionsReady && auth.isLoggedIn)
 
 function visibleTabLabel(tab) {
   return ({
@@ -274,33 +241,13 @@ function visibleTabLabel(tab) {
 }
 
 // U12/J13：详情页只消费 C1 的单 job 前向链状态，前端不再串旧生成接口。
-const ANALYSIS_CHAIN_STEPS = [
-  { key: 'formal_summary', label: '全文梳理' },
-  { key: 'classification', label: '内容分类' },
-  { key: 'typed_analysis', label: '专题解读' },
-  { key: 'components', label: '内容结构整理' },
-]
-const ANALYSIS_CHAIN_STATUS_LABELS = {
-  unknown: '信息不足',
-  not_started: '未开始',
-  queued: '排队中',
-  running: '进行中',
-  partial: '部分完成',
-  pending: '待细分',
-  invalid: '分类已失效',
-  failed: '失败',
-  completed: '已完成',
-  not_applicable: '不适用',
-}
 const analysisChain = ref(null)
-const analysisChainSubmitting = ref(false)
 const analysisChainError = ref('')
 let analysisChainPollTimer = null
 let analysisChainWasActive = false
-// 每次换视频或卸载都使旧请求失效，防止慢响应回写到新视频。
+// 换视频、退出账号或卸载时丢弃旧响应。同页较慢的轮询也不能覆盖较新的状态。
 let analysisChainPollGeneration = 0
-// POST 另有自己的归属代号：旧提交 finally 不能解锁新视频的提交。
-let analysisChainSubmitGeneration = 0
+let analysisChainReadSequence = 0
 
 function analysisChainVideoKey() {
   return d.internalId || ''
@@ -309,23 +256,8 @@ function analysisChainVideoKey() {
 const analysisChainRunning = computed(() => {
   const state = analysisChain.value || {}
   const jobStatus = state.job?.status
-  return jobStatus === 'queued' || jobStatus === 'running'
-    || state.overall_status === 'queued' || state.overall_status === 'running'
+  return ['queued', 'running'].includes(jobStatus || state.overall_status)
 })
-
-function chainStepsForPage(scope) {
-  return scope === 'standardize' ? ANALYSIS_CHAIN_STEPS.slice(0, 2) : ANALYSIS_CHAIN_STEPS
-}
-
-function analysisChainStep(scope, key) {
-  const step = analysisChain.value?.steps?.[key]
-  // 接口未返回前只表示“尚未读取”，不把它冒充为后端完成。
-  return step || { status: 'unknown' }
-}
-
-function analysisChainStepLabel(scope, key) {
-  return ANALYSIS_CHAIN_STATUS_LABELS[analysisChainStep(scope, key).status] || '信息不足'
-}
 
 function stopAnalysisChainPolling() {
   if (analysisChainPollTimer) window.clearTimeout(analysisChainPollTimer)
@@ -350,14 +282,16 @@ async function refreshAnalysisChain(key = analysisChainVideoKey(), generation = 
     return false
   }
   if (!key || generation !== analysisChainPollGeneration) return false
+  const request = ++analysisChainReadSequence
+  const isCurrent = () => request === analysisChainReadSequence && generation === analysisChainPollGeneration && key === analysisChainVideoKey()
   try {
     const state = await getAnalysisChainStatus(key)
-    if (generation !== analysisChainPollGeneration || key !== analysisChainVideoKey()) return false
+    if (!isCurrent()) return false
     analysisChainError.value = ''
     analysisChain.value = state
   } catch (e) {
-    if (generation !== analysisChainPollGeneration || key !== analysisChainVideoKey()) return false
-    analysisChainError.value = '任务状态暂时无法读取，请稍后刷新。'
+    if (!isCurrent()) return false
+    analysisChainError.value = '处理进度暂时无法读取。'
     // 已知任务仍在跑时，网络短断不能终止轮询；下一次成功读取会自然清掉此提示。
     if (analysisChainRunning.value || analysisChainWasActive) scheduleAnalysisChainPoll(key, generation)
     return false
@@ -377,25 +311,33 @@ async function refreshAnalysisChain(key = analysisChainVideoKey(), generation = 
 }
 
 
+function acceptAnalysisSubmission(result, requestedScope) {
+  // 只响应本人刚确认的申请。轮询和自动刷新不改变读者自己选择的页签。
+  if (requestedScope && (result?.job_id || result?.existing)) {
+    d.activeTab = requestedScope === 'typed' ? 'analysis' : 'formal'
+  }
+  if (result?.chain?.job?.id) {
+    analysisChain.value = result.chain
+    analysisChainError.value = ''
+    analysisChainWasActive = analysisChainRunning.value
+  }
+  void refreshAnalysisChain()
+}
+
 watch(
-  () => d.internalId,
+  [() => d.internalId, () => auth.accountsClosed, () => auth.user?.id],
   () => {
     stopAnalysisChainPolling()
-    analysisChainSubmitGeneration += 1
-    analysisChainSubmitting.value = false
     analysisChain.value = null
     analysisChainError.value = ''
     analysisChainWasActive = false
     const key = analysisChainVideoKey()
     refreshAnalysisChain(key, analysisChainPollGeneration)
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 )
 
-onUnmounted(() => {
-  stopAnalysisChainPolling()
-  analysisChainSubmitGeneration += 1
-})
+onUnmounted(stopAnalysisChainPolling)
 
 function isRunning(key) {
   const id = d.internalId
@@ -862,34 +804,6 @@ function formatParagraphSummaryContract(paragraph) {
   return lines.join('\n')
 }
 
-// 手机原文另放折叠面板，便于对照。
-function mobileParagraphMaterials(paragraph, legacyQuick) {
-  const overview = paragraph?.overview || (!paragraph ? legacyQuick : null)
-  const parsed = overview && typeof overview === 'object' ? parseSummaryJson(overview.content_json) : null
-  const structured = [parsed?.summary, parsed?.raw?.model_result?.summary]
-    .find(value => typeof value === 'string' && value.trim()) || ''
-  const original = typeof overview === 'string' ? overview
-    : String(overview?.content_markdown || overview?.content || overview?.text || overview?.summary || structured || '')
-  const summary = structured || extractParagraphOverview(original)
-  const overviewSource = paragraph?.overview_source || (legacyQuick?.model_provider === 'bilibili-official' ? 'bilibili' : '')
-  const outlineSource = paragraph?.outline_source || ''
-  const outline = formatParagraphOutline(paragraph?.outline)
-  const outlineSummary = paragraphText(paragraph?.outline_summary)
-  // 只有概要时，outline_summary可能与overview同指一份旧摘要，不能再复制一次。
-  const independentOutlineSummary = !outline && outlineSummary && ![original.trim(), summary.trim()].includes(outlineSummary.trim()) ? outlineSummary : ''
-  const sections = []
-  if (summary) sections.push(`## 总体摘要（来源：${paragraphSourceLabel(overviewSource, '已保存内容', original, overview)}）\n\n${summary}`)
-  if (outline) sections.push(`## 时间章节（来源：${paragraphSourceLabel(outlineSource, '已保存内容', outlineSummary, paragraph?.outline_summary)}）\n\n${outline}`)
-  else if (independentOutlineSummary) sections.push(`## 章节说明（来源：${paragraphSourceLabel(outlineSource, '已保存内容', outlineSummary, paragraph?.outline_summary)}）\n\n${independentOutlineSummary}`)
-  return {
-    markdown: sections.join('\n\n'), original,
-    originalSource: paragraphSourceLabel(overviewSource, '已保存内容', original, overview),
-    hasOverview: Boolean(summary), hasOutline: Boolean(outline || independentOutlineSummary),
-    hasAny: Boolean(summary || outline || independentOutlineSummary || original),
-  }
-}
-const mobileMaterials = computed(() => mobileParagraphMaterials(d.paragraphSummary, d.quickSummary))
-
 function tabHas(tab) {
   if (tab.key === 'materials') return d.TABS.filter(item => MATERIAL_TABS.includes(item.key)).some(item => item.has(d.tabContext))
   return tab.has ? tab.has(d.tabContext) : true
@@ -923,7 +837,12 @@ function openVideoAt(seconds) {
 
 let transcriptSeekEpoch = 0
 watch(() => d.activeTab, (tab) => { if (tab !== 'transcript') transcriptSeekEpoch += 1 }, { flush: 'sync' })
-async function seekTranscript(seconds) {
+function openChapterTranscript(seconds) {
+  if (mobile.isMobile) return mobile.visitTranscript(seconds, time => seekTranscript(time, true))
+  return seekTranscript(seconds, true)
+}
+
+async function seekTranscript(seconds, fromChapter = false) {
   const request = ++transcriptSeekEpoch
   const owner = routeVideoKey()
   const ownsSeek = () => request === transcriptSeekEpoch && isCurrentRouteVideo(owner) && d.activeTab === 'transcript'
@@ -934,48 +853,13 @@ async function seekTranscript(seconds) {
     await nextTick()
   }
 
-  const list = transcriptRef.value
-  if (!list || !ownsSeek()) return
-
-  // 超长字幕列表渲染可能跨帧，轮询直到目标行出现
-  let rows = list.querySelectorAll('.transcript-row[data-start]')
-  let attempts = 0
-  while ((!rows || !rows.length) && attempts < 60) {
-    await new Promise((resolve) => requestAnimationFrame(resolve))
+  let reader = transcriptRef.value
+  for (let frame = 0; !reader && frame < 60; frame++) {
+    await new Promise(resolve => requestAnimationFrame(resolve))
     if (!ownsSeek()) return
-    rows = list.querySelectorAll('.transcript-row[data-start]')
-    attempts += 1
+    reader = transcriptRef.value
   }
-  if (!rows || !rows.length || !ownsSeek()) return
-
-  const valid = [...rows]
-    .map((row) => ({ row, start: Number(row.dataset.start || NaN) }))
-    .filter((item) => !Number.isNaN(item.start))
-    .sort((a, b) => a.start - b.start)
-  if (!valid.length) return
-
-  // 取最后一个不晚于点击时间的字幕行；否则取第一行
-  let target = valid[0].row
-  for (let i = 0; i < valid.length; i += 1) {
-    if (valid[i].start <= seconds) {
-      target = valid[i].row
-    } else {
-      break
-    }
-  }
-
-  target.classList.add('highlight')
-  setTimeout(() => target.classList.remove('highlight'), 2000)
-
-  // 直接滚动字幕容器，避免 page scroll 与超长列表下 scrollIntoView 失效
-  const listRect = list.getBoundingClientRect()
-  const rowRect = target.getBoundingClientRect()
-  const rowTopInList = rowRect.top - listRect.top + list.scrollTop
-  const targetScrollTop = Math.max(
-    0,
-    rowTopInList - listRect.height / 2 + rowRect.height / 2,
-  )
-  list.scrollTo({ top: targetScrollTop, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  if (ownsSeek()) await reader?.seekTo(seconds, ownsSeek, fromChapter)
 }
 
 const formalSummaryText = computed(() => {
@@ -1017,16 +901,21 @@ async function jumpLegacySection(section, claim) {
   if (heading?.id) await directoryNavigate(heading.id, { highlight: true })
 }
 
-const timeline = computed(() => {
-  const p = d.paragraphSummary
-  if (!p?.outline?.length || !p.outline.every(ch => ch?.part_outline?.length && Number.isFinite(ch.timestamp))) return null
-  const original = paragraphText(p.overview)
-  const body = paragraphText(p.outline_summary)
+const chapters = computed(() => storedReadingChapters(d.paragraphSummary, d.quickSummary))
+const paragraphOriginal = computed(() => {
+  const paragraph = d.paragraphSummary
+  const overview = paragraph?.overview || d.quickSummary
+  const original = paragraphText(overview)
+  const outline = paragraph?.outline_summary
+  const extra = paragraphText(outline)
   return {
-    original, overview: desktopParagraphOverview(p, original, body),
-    overviewSource: paragraphSourceLabel(p.overview_source, '已保存内容', original, p.overview),
-    source: paragraphSourceLabel(p.outline_source, '已保存内容', body, p.outline_summary),
-    sections: p.outline,
+    original,
+    source: paragraphSourceLabel(paragraph?.overview_source || (d.quickSummary?.model_provider === 'bilibili-official' ? 'bilibili' : ''),
+      '已保存内容', original, overview),
+    extra: extra !== original && !chapters.value.length ? extra : '',
+    extraSource: paragraphSourceLabel(paragraph?.outline_source, '已保存内容', extra, outline),
+    chapterSource: paragraphSourceLabel(paragraph?.outline_source || (d.quickSummary?.model_provider === 'bilibili-official' ? 'bilibili' : ''),
+      '已保存内容', extra, outline || d.quickSummary),
   }
 })
 async function jumpBoard(index) {
@@ -1135,7 +1024,9 @@ watch(analysisTabs, (tabs, previous) => {
         <SkeletonBox width="100%" height="200px" radius="10px" />
       </div>
     </div>
-    <div v-else-if="d.error" class="empty err">加载失败：{{ d.error }}</div>
+    <div v-else-if="d.error" class="empty err">加载失败：{{ d.error }}
+      <p v-if="route.query.creditAnalysis === '1'">未发起分析。若此分 P 尚未收录，请先回到 B 站，在插件中点击「收录」。</p>
+    </div>
 
     <template v-else-if="d.video">
       <!-- 待合并提示 -->
@@ -1293,37 +1184,23 @@ watch(analysisTabs, (tabs, previous) => {
               :existing="Boolean(d.paragraphSummary?.has_outline)" :refused="Boolean(d.safetyRefusals.paragraph)"
               :non-knowledge="d.isNonKnowledge" @changed="d.refresh()" />
             <p v-if="isMergedUnit && d.video?.description" class="merge-origin-note">{{ d.video.description }}</p>
-            <template v-if="timeline">
-              <template v-if="timeline.overview">
-                <h3>总体摘要 · {{ timeline.overviewSource }}</h3>
-                <MarkdownRenderer :source="timeline.overview" />
-              </template>
-              <TimelineOutline :key="detailRouteKey" :sections="timeline.sections" :source="timeline.source" />
-              <details v-if="timeline.original && (mobile.isMobile || !timeline.overview)" data-reading-original>
-                <summary>查看原始摘要全文 · {{ timeline.overviewSource }}</summary>
-                <MarkdownRenderer :source="timeline.original" />
-              </details>
+            <TimelineOutline v-if="chapters.length" :key="detailRouteKey" :sections="chapters" :source="paragraphOriginal.chapterSource"
+              :has-transcript="Boolean(d.transcriptSegments.length)" @transcript="openChapterTranscript" />
+            <template v-else-if="d.transcriptSegments.length || d.transcript?.content_text">
+              <h3>{{ d.transcriptSegments.length ? '暂无时间章节，按分钟查看原话' : '字幕原文' }}</h3>
+              <TranscriptReader :key="detailRouteKey" :segments="d.transcriptSegments"
+                :text="d.transcript?.content_text" :parts="mergeMapSorted" :video-at="videoAt" />
             </template>
-            <template v-else-if="mobile.isMobile && d.paragraphSummary">
-              <template v-if="mobileMaterials.hasAny">
-                <p v-if="!mobileMaterials.hasOverview" class="mobile-summary-note">未提供可单独提取的总体摘要。<template v-if="mobileMaterials.original">可展开原始摘要全文查看。</template></p>
-                <div v-if="mobileMaterials.markdown" class="markdown-wrap" data-mobile-materials>
-                  <MarkdownRenderer :source="mobileMaterials.markdown" />
-                </div>
-                <details v-if="mobileMaterials.original" class="mobile-original-summary" data-reading-original>
-                  <summary>查看原始摘要全文</summary>
-                  <p class="mobile-summary-note">来源：{{ mobileMaterials.originalSource }}。以下保留原始内容，可能包含与上方相同的章节。</p>
-                  <MarkdownRenderer :source="mobileMaterials.original" />
-                </details>
-              </template>
-              <p v-else class="empty">暂无分段概要。</p>
-            </template>
-            <template v-else>
-              <div v-if="quickSummarySource" class="markdown-wrap">
-                <MarkdownRenderer :source="quickSummarySource" />
-              </div>
-              <p v-else class="empty">暂无分段概要。</p>
-            </template>
+            <details v-if="paragraphOriginal.original" class="paragraph-original" data-reading-original>
+              <summary>查看原始摘要全文 · {{ paragraphOriginal.source }}</summary>
+              <MarkdownRenderer :source="paragraphOriginal.original" />
+            </details>
+            <details v-if="paragraphOriginal.extra" class="paragraph-original" data-reading-original>
+              <summary>查看原有章节说明 · {{ paragraphOriginal.extraSource }}</summary>
+              <MarkdownRenderer :source="paragraphOriginal.extra" />
+            </details>
+            <p v-if="!chapters.length && !d.transcriptSegments.length && !d.transcript?.content_text && !paragraphOriginal.original && !paragraphOriginal.extra"
+              class="empty">暂无分段概要。</p>
           </div>
 
           <!-- 字幕 -->
@@ -1340,29 +1217,8 @@ watch(analysisTabs, (tabs, previous) => {
                 抓取字幕
               </button>
             </div>
-            <div v-if="d.transcriptSegments.length" ref="transcriptRef" class="transcript-list">
-              <template v-for="(row, idx) in transcriptRows" :key="idx">
-                <div v-if="row.partStart" class="merge-part-divider"><span>{{ row.partLabel }}</span></div>
-                <div
-                  class="transcript-row"
-                  :data-start="Math.floor(row.seg.from ?? row.seg.start ?? 0)"
-                >
-                  <a
-                    v-if="row.href"
-                    class="transcript-time"
-                    :href="row.href"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {{ formatTimestamp(row.seg.from ?? row.seg.start ?? 0) }}
-                  </a>
-                  <span v-else class="transcript-time">{{ formatTimestamp(row.seg.from ?? row.seg.start ?? 0) }}</span>
-                  <span class="transcript-text">{{ row.seg.text || row.seg.content || '' }}</span>
-                </div>
-              </template>
-            </div>
-            <pre v-else-if="d.transcript?.content_text" class="text">{{ d.transcript.content_text }}</pre>
-            <p v-else class="empty">暂无字幕原文。</p>
+            <TranscriptReader ref="transcriptRef" :key="detailRouteKey" :segments="d.transcriptSegments" :text="d.transcript?.content_text"
+              :chapters="chapters" :parts="mergeMapSorted" :video-at="videoAt" />
           </div>
 
           <!-- 通用版总结 -->
@@ -1383,7 +1239,7 @@ watch(analysisTabs, (tabs, previous) => {
             <div v-if="!mobile.isMobile && d.isNonKnowledge && d.formalSummary && showNonKnowledgeRaw && auth.isAdmin" class="markdown-wrap non-knowledge-raw">
               <MarkdownRenderer :source="formalSummaryText" />
             </div>
-            <div v-else-if="!d.formalSummary && !d.isNonKnowledge && !activeRefusalStage" class="empty">暂无全文梳理。</div>
+            <div v-else-if="!d.formalSummary && !d.isNonKnowledge && !activeRefusalStage" class="empty">{{ analysisChainRunning ? '全文梳理完成后会自动显示在这里。' : '暂无全文梳理。' }}</div>
             <template v-else-if="!d.isNonKnowledge && d.formalSummary">
               <p class="hint">已有全文梳理 · 免费阅读</p>
               <ReadingGuide v-if="guide" :guide="guide" @seek="openVideoAt" />
@@ -1407,7 +1263,7 @@ watch(analysisTabs, (tabs, previous) => {
           <div v-if="d.activeTab === 'analysis'" class="panel">
             <p v-if="isMergedUnit && d.video?.description" class="merge-origin-note">{{ d.video.description }}</p>
             <p v-if="d.isNonKnowledge && officialAnalysisTab?.source" class="hint">以下为判定前生成的旧解读，可继续阅读。</p>
-            <p v-if="!currentAnalysisTab?.source && !d.isNonKnowledge && !activeRefusalStage" class="empty">暂无专题解读。</p>
+            <p v-if="!currentAnalysisTab?.source && !d.isNonKnowledge && !activeRefusalStage" class="empty">{{ analysisChainRunning && analysisChain?.job?.kind === 'analysis_chain_typed' ? '专题解读完成后会自动显示在这里。' : '暂无专题解读。' }}</p>
             <template v-if="currentAnalysisTab?.source">
               <p v-if="officialAnalysisTab?.source" class="hint">已有专题解读 · 免费阅读</p>
               <section class="analysis-body-page">
@@ -1453,17 +1309,10 @@ watch(analysisTabs, (tabs, previous) => {
           </section>
           <SafetyRefusalNotice v-if="refusedStages.length && !mobile.isMobile" :stages="refusedStages" show-stages @feedback="videoFeedback?.open()" />
           <MotionRequest v-if="d.activeTab === 'motion' && d.internalId" :video-id="businessVideoKey(d.video)" :has-playable="motionState === 'ready' && motionEntries.length > 0" @changed="motionRefresh++" />
-          <OfficialAnalysisRequest v-else-if="d.internalId && !d.isNonKnowledge" :video-id="d.internalId" :has-summary="Boolean(d.formalSummary)" :has-topic="Boolean(officialAnalysisSource)" :running="analysisChainRunning" :state="analysisChain" :blocked-scopes="unavailableScopes" @submitted="refreshAnalysisChain()" @refresh="d.refresh()">
-            <p v-if="analysisChainError" class="analysis-chain-error" role="alert">{{ analysisChainError }}</p>
-            <details v-if="auth.isLoggedIn" class="analysis-steps-details">
-              <summary>查看处理步骤</summary>
-              <ol class="analysis-chain-steps">
-                <li v-for="step in chainStepsForPage('typed')" :key="step.key" :class="'status-' + analysisChainStep('typed', step.key).status">
-                  <span>{{ step.label }}</span><strong>{{ analysisChainStepLabel('typed', step.key) }}</strong>
-                </li>
-              </ol>
-            </details>
-          </OfficialAnalysisRequest>
+          <OfficialAnalysisRequest v-else-if="d.internalId && !d.isNonKnowledge" :video-id="d.internalId" :reading-tab="d.activeTab"
+            :has-summary="Boolean(d.formalSummary)" :has-topic="Boolean(officialAnalysisSource)" :running="analysisChainRunning"
+            :state="analysisChain" :status-error="analysisChainError" :blocked-scopes="unavailableScopes"
+            @submitted="acceptAnalysisSubmission" @refresh="d.refresh()" @retry-status="refreshAnalysisChain()" />
           <ReadingDirectory v-if="directoryEnabled && mobile.isMobile" :entries="directoryEntries" :current-id="directoryCurrent" @navigate="navigateDirectory" />
           <div class="export-box">
             <header class="tool-heading"><h5>导出</h5></header>
@@ -1884,43 +1733,14 @@ watch(analysisTabs, (tabs, previous) => {
   font-weight: 700;
 }
 
-.transcript-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  max-height: 60vh;
-  overflow: auto;
-  padding-right: 6px;
+.paragraph-original {
+  border-top: 1px solid var(--paper-line, #e4e6e8);
+  margin-top: 12px;
 }
-/* 7A ②：合并单元字幕里两个分P 交界处的分割线 */
-.merge-part-divider {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 6px 0 2px;
-  padding: 3px 6px;
-  border-top: 2px dashed var(--ui-second);
-  border-bottom: 1px dashed var(--paper-secondary-line, #b9dff5);
-  background: rgba(0, 174, 236, 0.06);
-  color: var(--paper-link, #0087b5);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-.transcript-row {
-  display: flex;
-  gap: 10px;
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  padding: 2px 4px;
-}
-.transcript-time {
-  flex-shrink: 0;
-  color: var(--ui-second);
-  font-variant-numeric: tabular-nums;
+.paragraph-original > summary {
   cursor: pointer;
-}
-.transcript-text {
-  color: var(--ui-text);
+  color: var(--paper-link, #00778a);
+  padding: 9px 0;
 }
 
 .point-list {
@@ -2086,79 +1906,6 @@ watch(analysisTabs, (tabs, previous) => {
   margin: 0 0 6px;
   font-size: 0.875rem;
 }
-.analysis-chain-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.analysis-chain-box h4,
-.analysis-chain-box .hint {
-  margin: 0;
-}
-.analysis-chain-status,
-.analysis-chain-error {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--ui-secondary);
-  line-height: 1.45;
-}
-.analysis-chain-error {
-  color: var(--paper-error, #f85f4e);
-}
-.analysis-chain-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.analysis-chain-steps li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 3px 8px;
-  align-items: baseline;
-  padding: 6px 8px;
-  border-radius: 6px;
-  background: var(--ui-soft);
-  color: var(--ui-secondary);
-  font-size: 0.75rem;
-}
-.analysis-chain-steps strong {
-  font-size: 0.6875rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.analysis-chain-steps .status-completed {
-  background: var(--paper-soft, #f0f9f4);
-  color: var(--paper-success, #24885c);
-}
-.analysis-chain-steps .status-running,
-.analysis-chain-steps .status-queued {
-  background: var(--paper-soft, #fff8ed);
-  color: var(--paper-link, #a96a16);
-}
-.analysis-chain-steps .status-partial,
-.analysis-chain-steps .status-failed {
-  background: var(--paper-soft, #fff3f5);
-  color: var(--paper-accent-hover, #c64d70);
-}
-.analysis-chain-steps .status-not_applicable {
-  background: var(--paper-soft, #f3f4f5);
-  color: var(--ui-muted);
-}
-.analysis-chain-steps .status-unknown {
-  background: var(--paper-soft, #f3f4f5);
-  color: var(--ui-muted);
-}
-.analysis-chain-step-detail {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-  margin: 0;
-  font-size: 0.6875rem;
-  line-height: 1.4;
-  color: inherit;
-}
 .tool {
   padding: 8px 10px;
   border-radius: 6px;
@@ -2255,11 +2002,6 @@ watch(analysisTabs, (tabs, previous) => {
   display: flex;
   gap: 8px;
   margin-top: 8px;
-}
-.transcript-row.highlight {
-  background: var(--paper-secondary-soft, #fff3cd);
-  border-radius: 6px;
-  transition: background 0.3s ease;
 }
 .subtabs,
 .analysis-ver-tabs {
@@ -2588,9 +2330,6 @@ watch(analysisTabs, (tabs, previous) => {
   .mobile-detail-reading .main-col{min-width:0}
   .mobile-detail-reading .content{padding:0 0 12px;border:0;border-radius:0;min-width:0;overflow-wrap:anywhere}
   .mobile-detail-reading .panel{padding-top:10px}
-  .mobile-original-summary{margin-top:12px;border-top:1px solid var(--paper-line, #e4e9ef);padding-top:9px}
-  .mobile-original-summary>summary{font-size:.8125rem;color:var(--paper-secondary, #4b6076);cursor:pointer;line-height:1.7}
-  .mobile-summary-note{font-size:.75rem;color:var(--paper-secondary, #536174);line-height:1.7;margin:8px 0}
   .mobile-detail-reading .analysis-ver-tabs{min-width:0;flex:1}
   .mobile-detail-reading .analysis-ver-tab{font-size:.75rem;padding:7px 9px;max-width:100%;overflow-wrap:anywhere;text-align:left}
   .mobile-detail-reading .subtab-bar{position:sticky;top:75px;z-index:30;padding:0;gap:4px;overflow-x:auto;flex-wrap:nowrap;min-height:35px;align-items:center}
@@ -2600,8 +2339,6 @@ watch(analysisTabs, (tabs, previous) => {
   .mobile-material-tabs button,.mobile-return-reading,.mobile-close-tools{font:inherit;font-size:.75rem;line-height:1.5;padding:7px 10px;border:0;background:var(--paper-soft, #f4f7fa);color:var(--paper-secondary, #4b6076);cursor:pointer}
   .mobile-material-tabs button.on{color:var(--paper-accent-hover, #d83e74);background:var(--paper-accent-soft, #fff1f6)}
   .mobile-return-reading{display:block;position:sticky;top:110px;z-index:29;width:100%;text-align:left;border-bottom:1px solid var(--paper-line, #dce5ef)}
-  .mobile-detail-reading .transcript-list{max-height:65dvh;overscroll-behavior:contain;padding:0 4px}
-  .mobile-detail-reading .transcript-row{font-size:.84375rem;line-height:1.65}
   .mobile-detail-reading .point-card{padding:10px;font-size:.84375rem;line-height:1.65}
   .mobile-detail-reading .point-meta{font-size:.75rem;color:var(--paper-secondary, #526174);gap:4px 10px}
   .mobile-detail-reading .ring-item{display:flex;flex-wrap:wrap;gap:4px 8px;padding:8px 0}
@@ -2635,7 +2372,7 @@ watch(analysisTabs, (tabs, previous) => {
   .detail-tab-item{padding-right:8px}.material-tab-item{padding-right:8px;flex:1}.material-tab-item>button{flex:1}
   .content :deep(:is(.markdown-wrap > .markdown-body, .analysis-body > .markdown-body)),
   .content :deep(:is(.analysis-body, .sa-section-body, .ts-unit-body) > :is(p, ul, ol)),
-  .content :deep(.overview-copy),.content .transcript-row,.content pre.text{
+  .content :deep(.overview-copy),.content pre.text{
     font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:15px;line-height:1.85
   }
   .content :deep(:is(.markdown-wrap > .markdown-body, .analysis-body > .markdown-body) :is(p, li)){

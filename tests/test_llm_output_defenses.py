@@ -106,6 +106,31 @@ def test_json_negotiation_does_not_mask_safety_rejection(modules, monkeypatch):
     assert len(posts) == 1 and not llm._response_format_unsupported
 
 
+def test_formal_board_json_length_limit_is_not_a_successful_completion(modules, monkeypatch):
+    llm, _, _ = modules
+    recorded = []
+    monkeypatch.setattr(llm.llm_meter, "record_call", lambda **kwargs: recorded.append(kwargs))
+
+    def handler(_request):
+        # 即使凑巧在对象末尾触发长度限制，供应商仍明确将这次生成标为未完成。
+        events = [
+            {"choices": [{"delta": {"content": '{"board": []}'}}]},
+            {"choices": [{"delta": {}, "finish_reason": "length"}]},
+            {"choices": [], "usage": {"prompt_tokens": 28, "completion_tokens": 6}},
+        ]
+        stream = "".join(f"data: {json.dumps(event)}\n\n" for event in events)
+        return httpx.Response(200, text=stream + "data: [DONE]\n\n")
+
+    mock_http(monkeypatch, handler)
+    provider = llm.LLMProvider("qwen", "https://model.test/v1", "test", "qwen3.8-flash")
+    with llm.json_object_response(), pytest.raises(llm.LLMOutputLengthError):
+        asyncio.run(llm._chat_completion_with_provider("board", "formal_summary", provider, 0))
+    assert len(recorded) == 1
+    assert recorded[0]["status"] == "error" and recorded[0]["error_kind"] == "output_length"
+    assert recorded[0]["error_detail"] == "finish_reason=length"
+    assert recorded[0]["usage"]["completion_tokens"] == 6
+
+
 @pytest.mark.parametrize("event_stream", [True, False])
 def test_qwen_data_inspection_failure_is_classified_as_safety(modules, monkeypatch, event_stream):
     llm, _, _ = modules
@@ -272,6 +297,77 @@ def test_paragraph_correction_names_the_conflicting_time_boundary(modules, monke
     assert len(prompts) == 2
     assert "下一大章起点 06:48 必须晚于上一章最后一个时间点 06:48" in prompts[1]
     assert original in prompts[1]
+
+
+def test_reading_qwen_route_disables_thinking_and_keeps_response_shapes(modules, monkeypatch):
+    llm, _, _ = modules
+    calls = []
+    monkeypatch.setattr(llm, "load_official_llm_config", lambda *, extra_provider: {
+        "official": {"provider": "mimo"},
+        "providers": {extra_provider: {"api_key": "isolated", "base_url": "https://qwen.test/v1"}},
+    })
+    monkeypatch.setattr(llm, "resolve_task_options", lambda *_: SimpleNamespace(
+        temperature=0.15, max_tokens=None, thinking=True, retries=0, timeout_seconds=5,
+    ))
+
+    def handler(request):
+        calls.append((request.url.host, json.loads(request.content)))
+        return sse('{"ok":true}')
+
+    mock_http(monkeypatch, handler)
+
+    async def run():
+        with llm.json_object_response():
+            await llm.reading_qwen_completion("生成板书", task="formal_summary")
+        await llm.reading_qwen_completion("生成分段 Markdown", task="quick_summary")
+
+    asyncio.run(run())
+    assert all(host == "qwen.test" and body["enable_thinking"] is False for host, body in calls)
+    assert calls[0][1]["response_format"] == {"type": "json_object"}
+    assert "response_format" not in calls[1][1]
+
+
+def test_reading_qwen_route_preserves_byok_without_using_platform_key(modules, monkeypatch):
+    from app.core import config
+
+    llm, _, _ = modules
+    calls = []
+
+    def forbidden(**kwargs):
+        raise AssertionError("用户自带模型请求不能回退平台 Key")
+
+    def handler(request):
+        calls.append((request.url.host, request.headers["Authorization"]))
+        return httpx.Response(403, json={"error": {"message": "test denied"}})
+
+    monkeypatch.setattr(llm, "load_official_llm_config", forbidden)
+    mock_http(monkeypatch, handler)
+    config.set_llm_override("deepseek", "deepseek-v4-flash", "isolated-byok")
+    try:
+        with pytest.raises(llm.LLMError):
+            asyncio.run(llm.reading_qwen_completion("生成板书", task="formal_summary"))
+    finally:
+        config.clear_llm_override()
+    assert calls == [("api.deepseek.com", "Bearer isolated-byok")]
+
+
+def test_new_paragraph_rejects_unanchored_time_without_breaking_old_outlines(modules, monkeypatch):
+    llm, _, paragraph = modules
+    segments = [{"start": 0.3, "end": 3.9, "text": "开头"}, {"start": 12.9, "end": 15, "text": "片末"}]
+    floating = "## 章节\n### 00:00 开场\n- 00:02 内容"
+    fixed = "## 章节\n### 00:00 开场\n- 00:12 内容"
+    previous = paragraph._parse_generated_markdown(floating)
+    paragraph._validate_outline_in_current_timeline(previous, segments)
+    requests = []
+
+    async def fake_chat(prompt, *, task):
+        requests.append(prompt)
+        return (floating if len(requests) == 1 else fixed), llm.LLMProvider("qwen", "https://test.invalid", "test", "flash")
+
+    monkeypatch.setattr(paragraph, "chat_completion", fake_chat)
+    result, _ = asyncio.run(paragraph._generate_parseable_paragraph_summary("字幕", segments))
+    assert result == fixed
+    assert "00:02 不对应当前字幕的起点" in requests[1]
 
 
 def test_upper_timeout_records_cancellation_without_supplier_timeout(modules, monkeypatch):

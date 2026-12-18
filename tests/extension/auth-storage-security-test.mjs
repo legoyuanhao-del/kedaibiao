@@ -2,6 +2,7 @@ import { withSettings } from './fixtures/extension-scripts.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import vm from 'node:vm'
+import { webcrypto } from 'node:crypto'
 
 const here = new URL('../../extension/', import.meta.url)
 const read = (name) => readFile(new URL(name, here), 'utf8')
@@ -24,7 +25,8 @@ assert.equal(isActiveToken('token', 0, now), false)
 assert.equal(isActiveToken('', now + 1, now), false)
 
 assert.doesNotMatch(background, /SERVER_TOKEN_TTL_MS/)
-assert.match(background, /type === "SERVER_AUTH_LOGIN"/)
+assert.match(background, /type === "SERVER_AUTH_CALLBACK"/)
+assert.doesNotMatch(background, /SERVER_AUTH_LOGIN/)
 assert.match(background, /type === "SERVER_AUTH_LOGOUT"/)
 assert.match(background, /认证只能由显式授权动作发起/)
 assert.match(background, /res\.status === 401\)[\s\S]{0,120}clearStoredServerSession/)
@@ -32,13 +34,14 @@ assert.match(background, /chrome\.storage\.local\.remove\("serverPassword"\)/)
 assert.doesNotMatch(background, /loginAndGetToken|自动登录失败|重新登录一次|重试请求/)
 
 for (const [name, source] of [['options.js', options], ['content.js', content]]) {
-  assert.match(source, /SERVER_AUTH_LOGIN/)
+  assert.match(source, /SERVER_AUTH_BEGIN_WEB_CONNECT/)
+  assert.doesNotMatch(source, /SERVER_AUTH_LOGIN/)
   assert.match(source, /SERVER_AUTH_LOGOUT/)
   assert.doesNotMatch(source, /serverPassword\s*:/, `${name} 不得写入 serverPassword`)
   assert.doesNotMatch(source, /storage\.local\.get\([^)]*serverPassword/, `${name} 不得读取 serverPassword`)
 }
 
-assert.equal(JSON.parse(manifestText).version, '0.1.57')
+assert.equal(JSON.parse(manifestText).version, '0.1.60')
 
 // 行为验收：在隔离的 Chrome storage/fetch 替身中跑 background，验证显式登录、401 清理
 // 与过期令牌不携带 Authorization。这里不请求真实服务器，也不会接触任何账号密码。
@@ -58,24 +61,25 @@ const chrome = {
     },
   },
   runtime: { onMessage: { addListener(listener) { messageListener = listener } } },
+  tabs: { async create() {} },
   permissions: { async contains() { return true } },
 }
-vm.runInNewContext(withSettings(background), { chrome, fetch: (...args) => fetchImpl(...args), console, URL, Date, Promise })
+vm.runInNewContext(withSettings(background), { chrome, fetch: (...args) => fetchImpl(...args), console, URL, Date, Promise, crypto: webcrypto })
 await Promise.resolve()
 
-function dispatch(message) {
+function dispatch(message, sender = {}) {
   return new Promise((resolve) => {
-    assert.equal(messageListener(message, {}, resolve), true)
+    assert.equal(messageListener(message, sender, resolve), true)
   })
 }
 
-let loginPayload
 fetchImpl = async (url, options) => {
   assert.equal(url, 'https://kedaibiao.legogogogo.cn/api/me')
   assert.equal(options.headers.Authorization, 'Bearer one-time-extension-code')
   return { ok: true, json: async () => ({ id: 1, email: 'demo@example.com', extension_authorization: { kind: 'extension', expires_at: new Date(Date.now() + 1000000).toISOString(), scopes: ['extension:read','extension:write'] } }) }
 }
-const login = await dispatch({ type: 'SERVER_AUTH_LOGIN', authorizationCode: 'one-time-extension-code' })
+await dispatch({ type: 'SERVER_AUTH_BEGIN_WEB_CONNECT' })
+const login = await dispatch({ type: 'SERVER_AUTH_CALLBACK', token: 'one-time-extension-code', state: storage.pendingWebConnect.state }, { url: 'https://kedaibiao.legogogogo.cn/me', frameId: 0 })
 assert.equal(login.ok, true)
 assert.equal(storage.serverToken, 'one-time-extension-code')
 assert.ok(storage.serverTokenExpiresAt > Date.now())

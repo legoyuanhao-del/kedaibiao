@@ -12,7 +12,7 @@ const authApi = {
 const context = vm.createContext({ ref, computed, defineStore: (_, setup) => setup, authApi,
  initialiseAccountSdk: () => {},
  restoreSession: () => new Promise(resolve => { releaseRestore = resolve }),
- verifiedAccountNotice: (_, notice) => notice, getAccountServiceStatus: async () => ({}), sendVerificationEmail: async () => ({}), Date })
+ verifiedAccountNotice: (_, notice) => notice, getAccountServiceStatus: async () => ({ public_accounts_enabled: true, login_available: true }), sendVerificationEmail: async () => ({}), Date })
 vm.runInContext(fs.readFileSync('web/src/stores/auth.js','utf8').replace(/^import .*\n/gm,'').replace(/^export /gm,'')+'\nglobalThis.store = useAuthStore();', context)
 const store=context.store
 store.user.value={id:7}

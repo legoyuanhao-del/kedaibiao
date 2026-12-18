@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = "8cc602c4"
 CATALOGUE_TABLES = {"library_index", "library_index_changes", "library_static_state", "library_transcript_search"}
+PHONE_AUTH_TABLE = "phone_auth_attempts"
 CATALOGUE_OBJECTS = CATALOGUE_TABLES | {
     "library_current", "library_track_videos_metadata",
     "idx_library_bvid", "idx_library_creator", "idx_library_motion", "idx_library_node",
@@ -91,10 +92,12 @@ def test_m0_fresh_schema_and_repeated_start(database, tmp_path, monkeypatch):
     with closing(read_database(path)) as conn:
         ddl, tables = catalog(conn)
         assert sum(kind == "table" and not name.startswith("sqlite_")
-                   for name, (kind, *_) in tables.items()) == 86
+                   for name, (kind, *_) in tables.items()) == 86 + 1
         assert CATALOGUE_OBJECTS <= ddl.keys()
         assert "idx_extension_authorizations_user" in ddl
         assert "ux_users_username" in ddl
+        assert PHONE_AUTH_TABLE in tables
+        assert "ux_users_phone_identity" in ddl
         assert "CHECK(amount > 0)" in ddl["ledger_holds"]
         assert_integrity(conn)
     initialize(database, path, monkeypatch)
@@ -157,16 +160,18 @@ def compare_migrations(database, baseline, paths, monkeypatch, expected_fk_issue
     old_path, new_path = paths
     baseline.update(DATA_DIR=old_path.parent, DB_PATH=old_path)
     baseline["init_db"]()
-    # 只承认 M1 批准的可空增量。对基线应用这两条固定 DDL，随后仍逐表比较 SQL、
+    # 只承认已授权的可空增量。对基线应用固定 DDL，随后仍逐表比较 SQL、
     # 列/索引/外键和所有历史数据。遗漏、类型更改、额外列或改写旧行都会失败。
     with closing(sqlite3.connect(old_path)) as conn, conn:
         for table, column, datatype in (
             ("transcripts", "content_hash", "TEXT"),
             ("bv_merge_state", "declared_page_count", "INTEGER"),
+            ("users", "phone_identity_hash", "TEXT"),
+            ("users", "phone_masked", "TEXT"),
         ):
             if column not in {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {datatype}")
-    # 0.1.54 仅批准增加独立来信表与配额索引，旧表仍逐件严格比较。
+    # 增量来信、短信配额和手机号唯一映射按固定 DDL 登记，旧对象逐件比较。
     with closing(sqlite3.connect(old_path)) as conn, conn:
         conn.executescript("""
 CREATE TABLE IF NOT EXISTS user_feedback (
@@ -180,6 +185,16 @@ CREATE TABLE IF NOT EXISTS user_feedback (
           status TEXT NOT NULL DEFAULT 'new' CHECK(status IN ('new','read'))
         );
         CREATE INDEX IF NOT EXISTS user_feedback_rate ON user_feedback(client_ip_hash,created_at);
+        CREATE TABLE IF NOT EXISTS phone_auth_attempts (
+  action TEXT NOT NULL CHECK(action IN ('send','verify')),
+  phone_key TEXT NOT NULL,
+  source_key TEXT NOT NULL,
+  tried_at INTEGER NOT NULL
+);
+        CREATE INDEX IF NOT EXISTS idx_phone_attempt_time ON phone_auth_attempts(tried_at);
+        CREATE INDEX IF NOT EXISTS idx_phone_attempt_number ON phone_auth_attempts(action,phone_key,tried_at);
+        CREATE INDEX IF NOT EXISTS idx_phone_attempt_source ON phone_auth_attempts(action,source_key,tried_at);
+        CREATE UNIQUE INDEX IF NOT EXISTS ux_users_phone_identity ON users(phone_identity_hash) WHERE phone_identity_hash IS NOT NULL;
         """)
     # Phase-four adds only these eight separately tested tables. Compare every pre-existing
     # object/row below after adding the exact independent schema to the reference fixture.

@@ -69,6 +69,7 @@ print(json.dumps({
     "contentFingerprint": bundle.get("contentFingerprint"),
     "complete": bool(bundle.get("complete")),
     "assetBytes": bundle.get("assetBytes"),
+    "diskReuse": bundle.get("diskReuse"),
     "files": len(bundle.get("files") or {}),
     "ruleFingerprint": (bundle.get("baseline") or {}).get("ruleFingerprint"),
     "createdAt": bundle.get("createdAt"),
@@ -139,7 +140,7 @@ case "$ACTION" in
       *) deny "batch path outside export base" ;;
     esac
     set -- --data "$BILI_SYNC_DATA_ROOT" --out "$OUT" --repo "$BILI_SYNC_REPO" \
-           --allowed-mount "$BILI_SYNC_MOUNT"
+           --allowed-mount "$BILI_SYNC_MOUNT" --reuse-frozen-batches
     if [ "$BILI_SYNC_ALLOW_PARTIAL" = "1" ]; then
       set -- "$@" --allow-partial-schema
     fi
@@ -176,7 +177,7 @@ case "$ACTION" in
     # 未完成的同名点（上次失败/中断）不继承，先清掉再重建
     rm -rf -- "$POINT"
     set -- --data "$BILI_SYNC_DATA_ROOT" --out "$POINT" --repo "$BILI_SYNC_REPO" \
-           --allowed-mount "$BILI_SYNC_MOUNT"
+           --allowed-mount "$BILI_SYNC_MOUNT" --reuse-frozen-batches
     if [ "$BILI_SYNC_ALLOW_PARTIAL" = "1" ]; then
       set -- "$@" --allow-partial-schema
     fi

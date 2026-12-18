@@ -14,6 +14,12 @@ class FullAndRetentionTests(ProtectionFixture,unittest.TestCase):
         with closing(sqlite3.connect(h.DATA/'app.db')) as c:
             tables={x[0] for x in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for t in set(datalib.TABLE_TO_CATEGORY)-tables:c.execute('CREATE TABLE "'+t+'"(id INTEGER)')
+            # 这份夹具模拟迁移完整的新库。限流表与两个身份列必须成组出现。
+            columns={row[1] for row in c.execute("PRAGMA table_info(users)")}
+            for column in ("phone_masked", "phone_identity_hash"):
+                if column not in columns:
+                    c.execute(f'ALTER TABLE users ADD COLUMN {column} TEXT')
+            datalib.assert_contract_covered(c)
             c.commit()
         repo=h.RR/'releases'/self.q['expectedCurrent']
         for rel in [*baseline.FINGERPRINT_FILES,baseline.REGISTRY]:

@@ -26,7 +26,7 @@ function makeBackground(initial = {}) {
     tabs: { async create({ url }) { assert.equal(new URL(url).origin, "https://kedaibiao.legogogogo.cn") } },
     permissions: { contains: async () => true },
   }
-  const c = vm.createContext({ chrome, crypto: webcrypto, console, URL, Date, Promise, fetch: (url, options) => { calls.push({ url, options }); return fetcher(url, options) } })
+  const c = vm.createContext({ chrome, crypto: webcrypto, console, URL, Date, Promise, AbortSignal, fetch: (url, options) => { calls.push({ url, options }); return fetcher(url, options) } })
   vm.runInContext(withSettings(background), c)
   return { c, storage, calls, setFetch(fn) { fetcher = fn }, dispatch(message, sender = {}) { return new Promise(resolve => { assert.equal(listener(message, sender, resolve), true) }) } }
 }
@@ -35,12 +35,12 @@ const sender = { url: site + '/me', frameId: 0 }
 async function begin(b) {
   const reply = await b.dispatch({ type: 'SERVER_AUTH_BEGIN_WEB_CONNECT' })
   const url = new URL(reply.data.url)
-  assert.equal(url.pathname + url.search.slice(0, -32), '/me?tab=account&plugin_connect=1&state=')
+  assert.equal(url.pathname + url.search.slice(0, -32), '/me?tab=credits&plugin_connect=1&panel_analysis=1&state=')
   assert.match(url.searchParams.get('state'), /^[0-9a-f]{32}$/)
   assert.ok(Math.abs(b.storage.pendingWebConnect.expiresAt - Date.now() - 600000) < 1000)
   return url.searchParams.get('state')
 }
-const callback = (b, state, origin = sender) => b.dispatch({ type: 'SERVER_AUTH_CALLBACK', state, token: 'fixture-code', never_expires: true }, origin)
+const callback = (b, state, origin = sender, token = 'fixture-code') => b.dispatch({ type: 'SERVER_AUTH_CALLBACK', state, token, never_expires: true }, origin)
 for (const permanent of [false, true]) {
   const b = makeBackground()
   const expires = permanent ? '9999-12-31T23:59:59Z' : new Date(Date.now() + 30 * 86400000).toISOString()
@@ -64,9 +64,14 @@ for (const problem of ['wrong-state', 'expired', 'server-denied']) {
   if (problem === 'expired') b.storage.pendingWebConnect.expiresAt = Date.now() - 1
   b.setFetch(async () => response({}, 401))
   assert.equal((await callback(b, problem === 'wrong-state' ? 'x'.repeat(32) : state)).ok, false)
-  assert.equal(b.storage.pendingWebConnect, undefined)
-  assert.equal((await callback(b, state)).ok, false)
-  assert.equal(b.calls.length, problem === 'server-denied' ? 1 : 0)
+  if (problem === 'wrong-state') {
+    assert.equal(b.storage.pendingWebConnect.state, state)
+    assert.equal(b.calls.length, 0)
+  } else {
+    assert.equal(b.storage.pendingWebConnect, undefined)
+    assert.equal((await callback(b, state)).ok, false)
+    assert.equal(b.calls.length, problem === 'server-denied' ? 1 : 0)
+  }
 }
 {
   const b = makeBackground()
@@ -82,10 +87,19 @@ for (const problem of ['wrong-state', 'expired', 'server-denied']) {
   const events = [], replies = []
   let receive
   const window = { addEventListener(_, fn) { receive = fn }, postMessage(...args) { replies.push(args) } }
+  window.top = window
+  window.location = { pathname:'/library' }
   const bridge = readFileSync(new URL('../../extension/web_auth_bridge.js', import.meta.url), 'utf8')
-  vm.runInNewContext(withSettings(bridge), { window, chrome: { runtime: { async sendMessage(data) { events.push(data); return { ok: true } } } } })
+  vm.runInNewContext(withSettings(bridge), { window, chrome: { runtime: { async sendMessage(data) { events.push(data); return { ok: true, data: { state: 'a'.repeat(32) } } } } } })
   const data = { source: 'KEDAIBIAO_WEB_AUTH', type: 'PLUGIN_AUTH_RESULT', state: 'fixture', token: 'private-fixture' }
   const event = { origin: site, source: window, data }
+  await receive(event)
+  assert.equal(events.length, 0)
+  window.location.pathname = '/me'
+  window.top = {}
+  await receive(event)
+  assert.equal(events.length, 0)
+  window.top = window
   for (const bad of [{...event, source:{}}, {...event, origin:'https://example.test'}, {...event, data:{...data,source:'other'}}, {...event,data:{...data,type:'other'}}]) await receive(bad)
   assert.equal(events.length, 0)
   await receive(event)
@@ -95,9 +109,72 @@ for (const problem of ['wrong-state', 'expired', 'server-denied']) {
   assert.equal(replies[0][0].state, data.state)
   assert.equal(replies[0][0].type, 'PLUGIN_AUTH_CONNECTED')
   assert.ok(!JSON.stringify(replies).includes(data.token))
+  const requestId = '774c8b2c-f795-41fb-bdfa-65cb58d7b7ef'
+  const request = { ...event, data: { source: data.source, type: 'PLUGIN_AUTH_REQUEST', requestId } }
+  await receive({ ...request, origin: 'https://example.test' })
+  await receive({ ...request, data: { ...request.data, requestId: '' } })
+  assert.equal(events.length, 1)
+  await receive(request)
+  assert.equal(events[1].type, 'SERVER_AUTH_SITE_CONNECT')
+  assert.equal(replies[1][0].type, 'PLUGIN_AUTH_READY')
+  assert.equal(replies[1][0].requestId, requestId)
+  assert.equal(replies[1][0].state, 'a'.repeat(32))
+  assert.equal(replies[1][1], site)
 }
 
-const login = (b, token = 'blih_ext_test') => b.dispatch({ type: 'SERVER_AUTH_LOGIN', authorizationCode: token })
+{
+  const b = makeBackground(session('already-connected')), webpage = { ...sender, tab: { id: 7 } }
+  b.setFetch(async () => response(account()))
+  for (const rejected of [{ ...webpage, url: site + '/me-other' }, { ...webpage, frameId: 1 }, { ...sender }]) {
+    assert.equal((await b.dispatch({ type: 'SERVER_AUTH_SITE_CONNECT' }, rejected)).ok, false)
+  }
+  const first = await b.dispatch({ type: 'SERVER_AUTH_SITE_CONNECT' }, webpage)
+  const next = await b.dispatch({ type: 'SERVER_AUTH_SITE_CONNECT' }, webpage)
+  check(/^[0-9a-f]{32}$/.test(next.data.state) && next.data.state !== first.data.state, '网站主动连接每次获得独立的随机状态')
+  check(b.storage.serverToken === 'already-connected', '打开新连接请求保留现有授权直到验真')
+  assert.equal((await callback(b, first.data.state, webpage)).ok, false)
+  assert.equal((await callback(b, next.data.state, { ...webpage, tab: { id: 8 } })).ok, false)
+  assert.equal(b.calls.length, 0)
+  assert.equal((await callback(b, next.data.state, webpage)).ok, true)
+  assert.equal((await callback(b, next.data.state, webpage)).ok, false)
+  assert.equal(b.calls.length, 1)
+}
+
+{
+  const b = makeBackground(session('credit-account'))
+  for (const [credits, expected] of [[0, 0], [240, 240], ['240', null], [undefined, null], [-1, null], [0.5, null]]) {
+    b.setFetch(async (url, options) => {
+      assert.equal(url, site + '/api/me?include_credits=1')
+      assert.equal(options.method ?? 'GET', 'GET')
+      assert.equal(options.credentials, 'omit')
+      assert.equal(options.headers.Authorization, 'Bearer credit-account')
+      return response({ credits, private_value: 'never.forward.this' })
+    })
+    const r = await b.dispatch({ type: 'SERVER_AUTH_CREDITS' })
+    assert.equal(r.data.credits, expected)
+    assert.equal(r.data.connected, true)
+    assert.deepEqual(Object.keys(r.data), ['connected', 'credits'])
+  }
+  const delayed = deferred()
+  b.setFetch(() => delayed.promise)
+  const old = b.dispatch({ type: 'SERVER_AUTH_CREDITS' })
+  await tick()
+  Object.assign(b.storage, session('new-account'))
+  delayed.resolve(response({ credits: 240 }))
+  check((await old).data.stale === true, '旧账号余额回包在后台丢弃')
+  b.setFetch(async () => response({}, 503))
+  assert.equal((await b.dispatch({ type: 'SERVER_AUTH_CREDITS' })).ok, false)
+  assert.equal(b.storage.serverToken, 'new-account')
+  b.setFetch(async () => response({}, 401))
+  assert.equal((await b.dispatch({ type: 'SERVER_AUTH_CREDITS' })).data.connected, false)
+  assert.equal(b.storage.serverToken, undefined)
+  assert.equal(b.storage.serverReconnectRequired, true)
+  const before = b.calls.length
+  assert.equal((await b.dispatch({ type: 'SERVER_AUTH_CREDITS' })).data.connected, false)
+  assert.equal(b.calls.length, before)
+}
+
+const login = async (b, token = 'blih_ext_test') => callback(b, await begin(b), sender, token)
 for (const [label, data, status] of [
   ['匿名200', { id: 0 }, 200], ['普通session200', { id: 12 }, 200], ['错误码401', { detail: 'bad code' }, 401],
   ['无身份标记', account({}, { kind: 'session' }), 200], ['无有效用户', account({ id: -1 }), 200], ['字符串用户ID', account({ id: '12' }), 200],
@@ -111,11 +188,11 @@ for (const [label, data, status] of [
   check(!r.ok && !b.storage.serverToken, label + '不保存连接')
   check(b.calls[0].options.credentials === 'omit', label + '不携带网页Cookie')
 }
-for (const scopes of [['extension:read'], ['extension:read', 'extension:write']]) {
+for (const scopes of [['extension:read'], ['extension:read', 'extension:write'], ['extension:read', 'extension:write', 'extension:analysis']]) {
   const b = makeBackground(), data = account({}, { scopes }); b.setFetch(async () => response(data)); const r = await login(b)
   check(r.ok && b.storage.serverAuthorizationKind === 'extension', scopes.join(',') + '有效有限码可保存')
   check(b.storage.serverTokenExpiresAt === Date.parse(data.extension_authorization.expires_at), '到期精确保留服务端剩余期限')
-  check(r.data.expiresAt === b.storage.serverTokenExpiresAt, 'UI与持久到期一致')
+  check(r.data.connected === true && !Object.hasOwn(r.data, 'token'), '网页仅取得连接状态，期限由本机存储读取')
 }
 {
   const b = makeBackground(); b.setFetch(async () => response(account({}, { expires_at: '2099-01-01T00:00:00Z' }))); const before = Date.now(); await login(b)
@@ -219,22 +296,24 @@ function makeContent() {
   check(!e.outputs.some(x => x.includes('DEFAULT_A_RENDER_LATE')), '默认组件异步渲染在断开后也不能回写')
 }
 function makeOptions(initial = {}) {
-  const nodes = new Map(), messages = [], storage = { ...initial }, options = readFileSync(new URL('../../extension/options.js', import.meta.url), 'utf8')
+  const nodes = new Map(), messages = [], changes = [], storage = { ...initial }, options = readFileSync(new URL('../../extension/options.js', import.meta.url), 'utf8')
   const node = key => {
     if (!nodes.has(key)) { const classes = new Set(); nodes.set(key, { querySelector: node, value: '', textContent: '', dataset: {}, children: [], handlers: {}, classList: { toggle(name, on) { if (on) classes.add(name); else classes.delete(name) }, contains(name) { return classes.has(name) } }, addEventListener(type, fn) { this.handlers[type] = fn }, appendChild(child) { this.children.push(child) } }) }
     return nodes.get(key)
   }
   let respond = async () => ({ ok: true })
-  const c = vm.createContext({ URL, Date, console, document: { documentElement: { dataset: {} }, querySelector: node, querySelectorAll: () => [], createElement: key => node('new-' + key) }, chrome: { runtime: { getManifest: () => ({ version: '0.1.57' }), async sendMessage(m) { messages.push(m); if(m.type === "PUBLIC_STATUS") return {ok:true,data:{public_accounts_enabled:true}}; return respond(m) } }, storage: { local: { get(defaults, cb) { const value = { ...defaults, ...storage }; if (cb) cb(value); return Promise.resolve(value) } } }, permissions: { contains: async () => true } } })
+  const c = vm.createContext({ URL, Date, console, document: { documentElement: { dataset: {} }, querySelector: node, querySelectorAll: () => [], createElement: key => node('new-' + key) }, chrome: { runtime: { getManifest: () => ({ version: '0.1.60' }), async sendMessage(m) { messages.push(m); if(m.type === "PUBLIC_STATUS") return {ok:true,data:{public_accounts_enabled:true}}; return respond(m) } }, storage: { local: { get(defaults, cb) { const value = { ...defaults, ...storage }; if (cb) cb(value); return Promise.resolve(value) } }, onChanged: { addListener(fn) { changes.push(fn) } } }, permissions: { contains: async () => true } } })
   vm.runInContext(withSettings(options), c)
-  return { node, messages, storage, setResponse(fn) { respond = fn }, connected() { return !node('#loggedInView').classList.contains('hidden') } }
+  return { node, messages, storage, changes, setResponse(fn) { respond = fn }, connected() { return !node('#loggedInView').classList.contains('hidden') } }
 }
 {
-  const e = makeOptions(); await tick(); e.node('#serverAuthorizationCode').value = 'test code'
-  e.setResponse(async () => { Object.assign(e.storage, session('verified')); return { ok: true, data: { token: 'verified', expiresAt: e.storage.serverTokenExpiresAt, authorizationKind: 'extension' } } })
-  await e.node('#loginSave').handlers.click()
-  check(e.node('#accountStatus').textContent.includes('连接成功') && e.node('#serverAuthorizationCode').value === '', '设置页消费有效连接响应并清空输入码')
-  check(typeof e.node('#beginConnect').handlers.click === 'function', '设置页绑定一键连接' )
+  const e = makeOptions(); await tick()
+  await e.node('#beginConnect').handlers.click()
+  check(e.messages.some(({type}) => type === 'SERVER_AUTH_BEGIN_WEB_CONNECT'), '设置页只发起网页一键连接')
+  check(e.node('#accountStatus').textContent.includes('网站页面确认'), '等待网站确认时不报已连接')
+  Object.assign(e.storage, session('verified'))
+  await e.changes[0]({ serverToken: { newValue: 'verified' } }, 'local')
+  check(e.connected() && e.node('#accountStatus').textContent.includes('插件已连接'), '网站回跳存储后更新设置页连接状态')
   e.setResponse(async () => { for (const key of Object.keys(e.storage)) delete e.storage[key]; return { ok: true, data: { warning: '本机已断开，服务器撤销未确认' } } })
   await e.node('#logout').handlers.click()
   check(e.node('#accountStatus').textContent === '本机已断开，服务器撤销未确认', '设置页准确保留服务器撤销未确认提示')
@@ -246,26 +325,63 @@ function makeOptions(initial = {}) {
   check(e.storage.serverToken === 'options-B' && e.connected() && !e.node('#accountStatus').textContent.includes('已断开'), '设置页旧A断开回执不得把已连B显示成断开')
 }
 {
-  const e = makeOptions(), pending = deferred(); await tick(); e.node('#serverAuthorizationCode').value = 'options-A'; e.setResponse(() => pending.promise)
-  const oldLogin = e.node('#loginSave').handlers.click(); await tick()
-  Object.assign(e.storage, session('options-B')); pending.resolve({ ok: true, data: { token: 'options-A', expiresAt: Date.now() + 1e6, authorizationKind: 'extension' } }); await oldLogin
-  check(e.connected() && !e.node('#accountStatus').textContent.includes('连接成功'), '设置页旧A连接回执不得冒称当前B是该回执成功')
+  const e = makeOptions(session('options-B')); await tick()
+  await e.changes[0]({ serverToken: { oldValue: 'options-B', newValue: 'options-A' } }, 'local')
+  check(e.connected() && !e.node('#accountStatus').textContent.includes('插件已连接。'), '设置页忽略迟到的旧身份通知')
 }
 {
-  const e = makeOptions(), pending = deferred(); await tick(); e.node('#serverAuthorizationCode').value = 'options-A'; e.setResponse(() => pending.promise)
-  const oldLogin = e.node('#loginSave').handlers.click(); await tick()
-  pending.resolve({ ok: true, data: { token: 'options-A', expiresAt: Date.now() + 1e6, authorizationKind: 'extension' } }); await oldLogin
-  check(!e.connected() && !e.node('#accountStatus').textContent.includes('连接成功'), '设置页旧连接成功回执不能复活已失效的本机身份')
+  const e = makeOptions(); await tick()
+  await e.changes[0]({ serverToken: { newValue: 'options-A' } }, 'local')
+  check(!e.connected() && !e.node('#accountStatus').textContent.includes('插件已连接。'), '旧回跳通知不能复活已清理的身份')
 }
 check(!/fetch\(`\$\{BG_SERVER_URL\}\/api\/auth\/logout`/.test(background), '退出不再POST网站logout')
-check(content.includes('/me?tab=account#plugin-connection'), '连接弹窗有兼容旧个人页的领取入口')
-check(JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url))).version === '0.1.57', '候选版本0.1.57')
+check(!/blih-manual|openLoginModal|SERVER_AUTH_LOGIN/.test(content), '视频侧栏没有手输连接码界面或处理器')
+check(JSON.parse(readFileSync(new URL('../../extension/manifest.json', import.meta.url))).version === '0.1.60', '候选版本0.1.60')
 const help = readFileSync(new URL('../../extension/help.html', import.meta.url), 'utf8')
 const optionsHTML = readFileSync(new URL('../../extension/options.html', import.meta.url), 'utf8')
 check(!help.includes('本地测试版') && !optionsHTML.includes('本地测试版'), '正式help/options不混称本地测试版')
-check(!optionsHTML.includes('一次性授权码') && optionsHTML.includes('粘贴网站领取的连接码'), '设置连接码不误导一用即失效')
-check(optionsHTML.includes('30 天 / 长期有效') && optionsHTML.includes('手动粘贴连接码'), '设置说明采用最长时限和服务器期限')
+check(!/serverAuthorizationCode|loginSave|粘贴|领取连接码/.test(optionsHTML), '设置没有连接码输入、粘贴或领取入口')
+check(optionsHTML.includes('30 天 / 长期有效') && !/粘贴|连接码/.test(help), '帮助只讲网页直连，保留服务器期限说明')
 check(content.includes('>版本 ${escapeHtml(chrome.runtime.getManifest().version)}') && !content.includes('>本地候选 ${'), '正式源更多版本文案准确')
+{
+  const b = makeBackground(session('panel-fixture'))
+  const bvid = 'BV1Panel0001'
+  const video = { frameId: 0, tab: { id: 1 }, url: 'https://www.bilibili.com/video/' + bvid + '?p=2' }
+  const ask = { type: 'PANEL_ANALYSIS', action: 'quote', scope: 'standardize', bvid, page: 2 }
+  const key = '1711111111.' + 'a'.repeat(64)
+  const confirm = { ...ask, action: 'submit', quoteKey: key }
+  const prefix = site + '/api/videos/' + bvid + '/panel-analysis/'
+  for (const [msg, orig] of [
+    [ask, sender], [ask, { ...video, frameId: 1 }], [{ ...ask, page: 1 }, video],
+    [{ ...ask, bvid: 'BV1Panel0002' }, video], [{ ...confirm, quoteKey: '' }, video],
+    [{ ...ask, action: 'status', jobId: 'wrong' }, video], [{ ...ask, scope: 'motion' }, video],
+    [{ type: 'SERVER_FETCH', url: prefix + 'confirm', method: 'POST' }, video],
+    [{ type: 'SERVER_FETCH', url: prefix.replace('panel', '%70anel') + 'quote' }, video],
+  ]) assert.equal((await b.dispatch(msg, orig)).ok, false)
+  assert.equal(b.calls.length, 0)
+  b.setFetch(async () => response({ quote_key: key }))
+  assert.equal((await b.dispatch(ask, video)).data.quote_key, key)
+  assert.equal(b.calls[0].url, prefix + 'quote?page_number=2&scope=standardize')
+  b.setFetch(async () => response({ detail: 'server traceback' }, 409))
+  const conflict = await b.dispatch(confirm, video)
+  assert.equal(conflict.status, 409)
+  assert.doesNotMatch(conflict.error, /traceback/)
+  assert.equal(b.calls[1].url, prefix + 'confirm?page_number=2')
+  const { options } = b.calls[1]
+  assert.equal(options.method, 'POST')
+  assert.equal(options.credentials, 'omit')
+  assert.equal(options.redirect, 'error')
+  assert.equal(options.headers.Authorization, 'Bearer panel-fixture')
+  assert.deepEqual(JSON.parse(options.body), { scope: 'standardize', quote_key: key })
+  b.setFetch(async () => { throw new Error('network') })
+  assert.equal((await b.dispatch(confirm, video)).status, 0)
+  assert.equal(b.calls.length, 3, '提交超时不能自动重试')
+  b.setFetch(async () => { Object.assign(b.storage, session('changed')); return response({ job: {} }) })
+  const status = await b.dispatch({ ...ask, action: 'status', jobId: 'b'.repeat(32) }, video)
+  assert.equal(status.status, 401)
+  assert.equal(b.calls[3].url, prefix + 'status?page_number=2&job_id=' + 'b'.repeat(32))
+  check(!status.ok && !status.data, '连接切换时不得显示旧账号的任务进度')
+}
 const result = { checks, total: checks.length, failed: checks.filter(x => !x.pass), network: '仅VM替身，无真实请求/账号/码', browser: false }
 if (process.env.BLIH_CONNECTION_PROOF) writeFileSync(process.env.BLIH_CONNECTION_PROOF, JSON.stringify(result, null, 2))
 console.log(JSON.stringify({ total: result.total, failed: result.failed, browser: false }))

@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize('case', ['authority', 'pipeline', 'typed_at_l1', 'typed_at_l1_without_summary', 'visibility', 'http', 'alternate_headings', 'artifact_long_title', 'withdrawn_formal_slot', 'domain_limited_classification'])
+@pytest.mark.parametrize('case', ['authority', 'pipeline', 'typed_at_l1', 'typed_at_l1_without_summary', 'visibility', 'http', 'alternate_headings', 'artifact_long_title', 'withdrawn_formal_slot', 'domain_limited_classification', 'reading_board_generation', 'public_failure_reason'])
 def test_m2_contract(case, tmp_path):
     env = dict(PATH=os.environ['PATH'], HOME=str(tmp_path), TMPDIR=str(tmp_path),
                BLIH_DATA_DIR=str(tmp_path / 'data'), PYTHONPATH=str(ROOT / 'server'),
@@ -29,7 +29,6 @@ def run(case):
     from fastapi import HTTPException
     from app.core.database import init_db, get_db
     from app.services import jobs, classification_v2 as cv, taxonomy
-    from app.services.article_format import readable_char_count
     from app.api import shared
     from app.api.routes_analysis import analysis as a
 
@@ -64,7 +63,107 @@ def run(case):
             return cv.set_classification(db,vid,status,n if status=='knowledge' else None,'m2-type' if status=='knowledge' else None,'manual_correction')
     def legacy(vid):
         with get_db() as db: db.execute("UPDATE videos SET sub_category='非知识类',sub_category_status='not_recommended',sub_category_status_reason='历史残留' WHERE id=?",(vid,))
-    if case == 'artifact_long_title':
+    if case == 'public_failure_reason':
+        from fastapi import Response
+        from app.api.routes_analysis import jobs as job_api
+        from app.api.routes_user import my_jobs
+
+        vid = video()
+        with get_db() as db:
+            db.execute("UPDATE users SET role='user' WHERE id=?", (uid,))
+        offer = a.get_analysis_chain_quote(str(vid), "standardize")
+        job_id = a.start_standardize_analysis_chain(str(vid), payload={"quote_key": offer["quote_key"]})["job_id"]
+        marker = "fixture-leak-token-13800000000"
+        raw = f'{{"theme":"{marker}'
+        model = AsyncMock(return_value=(raw, SimpleNamespace(name="fixture", model="fixture")))
+        with (
+            patch.object(a, "_prescreen_non_knowledge", new=AsyncMock(return_value={"status": "pass"})),
+            patch.object(shared, "reading_qwen_completion", new=model),
+        ):
+            assert jobs.claim_next_jobs("m2-worker", 1)
+            jobs.execute_job(job_id, worker_id="m2-worker")
+        assert model.await_count
+        persisted = jobs.get_job(job_id)
+        assert persisted["status"] == "failed" and "Unterminated string" in persisted["error"], persisted
+        assert persisted["result"]["failure_stage"] == "formal_summary"
+        jobs.append_job_log(job_id, marker)
+        shared._set_request_user(user)
+        expected = "生成的内容不完整，没能保存。请稍后重试。"
+        website = a.get_analysis_chain_status(str(vid))
+        with patch.object(a, "_panel_grant", return_value={"extension_grant_id": "synthetic"}):
+            panel = a.panel_analysis_status(str(vid), 1, Response(), job_id)
+        for response in (website, panel):
+            assert response["job"]["failure_code"] == "reading_board_incomplete", response
+            assert response["job"]["failure_reason"] == expected
+            assert response["job"]["failed_step"] == "formal_summary"
+            assert response["job"]["released_credits"] == 3
+            assert "Unterminated" not in json.dumps(response) and marker not in json.dumps(response)
+        assert website["steps"]["formal_summary"]["error"] == expected
+        for response in (job_api.get_job_status(job_id, ""), my_jobs()[0]):
+            assert response["failure_reason"] == expected
+            assert marker not in json.dumps(response) and "Unterminated" not in json.dumps(response)
+        shared._set_request_user(None)
+        public = a.get_analysis_chain_status(str(vid))
+        assert public["job"]["failure_reason"] == expected
+        assert not public["job"]["is_mine"] and "released_credits" not in public["job"]
+        with pytest.raises(HTTPException) as unauthorized:
+            job_api.get_job_status(job_id, "")
+        assert unauthorized.value.status_code == 404
+
+        for status, extra, code in (
+            ("failed", {"error": f"未知异常：{marker}"}, "unknown"),
+            ("failed", {"error": "409: 字幕校验未通过，不能发起全文梳理与分类"}, "source_mismatch"),
+            ("failed", {"error": f"502: 速览与逻辑板书未通过校验：{marker}"}, "reading_board_invalid"),
+            ("failed", {"error": "ReadTimeout"}, "timed_out"),
+            ("failed", {"error": a.safety_refusal.REASON}, "content_restricted"),
+            ("partial", {"stage": "classification_pending"}, "classification_pending"),
+            ("partial", {"result": {"chain": {"steps": {"components": {"status": "partial"}}}}}, "components_incomplete"),
+            ("cancelled", {"error": marker}, "cancelled"),
+            ("succeeded", {"error": marker}, None),
+        ):
+            job = {"status": status, **extra}
+            fields = a._chain_failure_fields(job)
+            assert fields["failure_code"] == code
+            assert bool(fields["failure_reason"]) == bool(code)
+            assert len(fields["failure_reason"] or "") <= 50 and marker not in json.dumps(fields)
+            if status == "failed" and code == "unknown":
+                assert "暂不能确定" in fields["failure_reason"]
+        print("public_failure_reason passed")
+    elif case == 'reading_board_generation':
+        vid = video(text="这段话先解释标题中的前提，再用另一个例子说明限制。")
+        data = {
+            "theme": "要先核对哪个条件",
+            "logic": "讲者用两个例子区分同一说法的边界",
+            "timeline": [{"label": "提出条件", "ref": 1}],
+            "claims": [{"claim": "先核对条件，再决定是否适用", "section": 1}],
+            "board": [{"title": "同一说法的边界", "lines": ["两个例子各有适用条件"], "refs": [1]}],
+        }
+        calls = []
+
+        async def qwen(prompt, *, task, temperature):
+            calls.append((task, temperature))
+            assert "任务三，基于同一材料写速览" in prompt
+            return json.dumps(data), SimpleNamespace(name="qwen", model="qwen3.8-flash")
+
+        with patch.object(shared, "reading_qwen_completion", new=qwen):
+            generated = asyncio.run(shared._generate_video_artifact(vid, "formal_summary"))
+            assert generated["results"]["formal_summary"]["content_json"]["reading_guide"]["claims"] == [0]
+            row = shared._latest_summary(vid, "formal")
+            assert row["model_provider"] == "qwen" and "同一说法的边界" in row["content_markdown"]
+            assert shared._formal_summary_issue(row["content_json"]) is None
+            assert asyncio.run(shared._generate_video_artifact(vid, "formal_summary"))["results"]["formal_summary"]["skipped"]
+        assert calls == [("formal_summary", 0.15)]
+
+        with patch.object(shared, "reading_qwen_completion", new=AsyncMock(return_value=("损坏输出", SimpleNamespace()))):
+            try:
+                asyncio.run(shared._generate_video_artifact(vid, "formal_summary", force=True))
+            except HTTPException as error:
+                assert error.status_code == 502 and "未通过校验" in error.detail
+            else:
+                raise AssertionError("校验失败却继续写入")
+        assert shared._latest_summary(vid, "formal") == row
+        print("reading_board_generation passed")
+    elif case == 'artifact_long_title':
         from app.services import library
 
         vid = video('BVM2LONG0001', page=7)
@@ -280,28 +379,25 @@ def run(case):
                 if mode['kind']=='bad-stage2': return 'this is not classification JSON',provider
                 if mode['kind']=='pending': return json.dumps(dict(chosen_node_id=None,gap={'name':'新内容簇','reason':'现有簇不合适'},reason='待细分',confidence=.9)),provider
                 return json.dumps(dict(chosen_node_id=node, gap=None, reason='合成内容簇',confidence=.98)),provider
+            if kwargs.get('task') != 'formal_summary':
+                raise AssertionError(f'意外的模型步骤：{kwargs}')
+            assert "任务三，基于同一材料写速览" in prompt
             if mode['kind']=='empty': return '',provider
-            if mode['kind']=='too-long': return '超过字幕长度。'*300,provider
-            if 'Pass2' in prompt:
-                if mode['kind']=='bad-json': return 'not JSON',provider
-                if mode['kind']=='bad-fields': return json.dumps({'wrong':'不是速览字段'}),provider
-                return json.dumps({'主题':'合成全文','视频结构':'原因到结果','逻辑来源':'字幕事实','核心论点':'字幕证据'}),provider
+            if mode['kind']=='bad-json': return 'not JSON',provider
+            if mode['kind']=='bad-fields': return json.dumps({'wrong':'不是速览字段'}),provider
+            line = '这是经过确认的字幕正文，说明原因和结果。'
+            if mode['kind']=='too-long':
+                line *= 300
             if mode['kind']=='format-heavy':
-                return '# 不保留的总标题\n\n## 主线\n\n' + '- **要点**：**这是经过确认的字幕正文。**\n\n'*26,provider
-            if mode['kind']=='short-first':
-                if '把下方全文梳理压到' in prompt:
-                    return '这是经过确认的字幕正文，说明原因和结果。'*14,provider
-                return '这是经过确认的字幕正文，说明原因和结果。'*(36 if '【字数校正】' in prompt else 4),provider
-            if '【字数校正】' in prompt:
-                return '# 完整全文梳理\n\n' + '这是经过确认的字幕正文，说明原因和结果。'*14,provider
-            return '# 完整全文梳理\n\n' + '这是经过确认的字幕正文，说明原因和结果。'*30,provider
+                line = '**要点**：**这是经过确认的字幕正文。**'
+            return json.dumps({
+                'board': [{'title':'主线','lines':[line],'refs':[1]}],
+                'theme':'合成全文','timeline':[{'label':'原文','ref':1}],
+                'logic':'字幕事实','claims':[{'claim':'字幕证据','section':1}],
+            }),provider
         a.classifier_v2.build_classifier_prompt_stage1=lambda *x,**kw:{'final_prompt':'M2-STAGE1'}
         a.classifier_v2.build_classifier_prompt_stage2=lambda *x,**kw:{'final_prompt':'M2-STAGE2','candidate_node_ids':[node]}
-        shared.get_system_prompt=lambda key:None
-        # 使用内置全文提示词与字数校正；模型及其他阶段输入用本地桩。
-        from app.services import prompts
-        prompts.build_summary_field_extract_prompt=lambda text:'Pass2 '+text
-        shared.chat_completion=model; a.chat_completion=model
+        shared.chat_completion=model; a.chat_completion=model; shared.reading_qwen_completion=model
         def count(table):
             with get_db() as db:return db.execute(f'SELECT COUNT(*) n FROM {table}').fetchone()['n']
         def assert_rejected(fn):
@@ -341,10 +437,10 @@ def run(case):
                 sm=db.execute("SELECT * FROM summaries WHERE video_id=? AND summary_type='formal' AND is_official=1 AND publication_status='published'",(vid,)).fetchone()
                 assert sm and sm['source_job_id']==r['job_id']
                 assert not sm['content_markdown'].startswith('# ')
-                n = readable_char_count(sm['content_markdown'])
-                raw = db.execute('SELECT content_text FROM transcripts WHERE video_id=?',(vid,)).fetchone()['content_text']
-                assert .25 <= n / readable_char_count(raw) <= .50
-                assert any(t=='formal_summary' and '【字数校正】' in text for t,text in calls)
+                guide = json.loads(sm["content_json"])["reading_guide"]
+                assert guide["titles"] == ["主线"] and guide["claims"] == [0]
+                assert calls[-3][0]=='formal_summary'
+                assert "任务三，基于同一材料写速览" in calls[-3][1]
                 assert cv.get_current(db,vid)['node_id']==node
                 assert db.execute("SELECT status FROM ledger_holds WHERE job_id=?",(r['job_id'],)).fetchone()['status']=='settled'
             before=len(calls); total=count('ledger_entries')
@@ -367,18 +463,11 @@ def run(case):
         mode['kind']='format-heavy';vid=video();before=len(calls)
         job=execute(start(vid)['job_id'])
         assert job['status']=='succeeded',job
-        assert not any('【字数校正】' in text for _,text in calls[before:])
+        assert sum(task=='formal_summary' for task,_ in calls[before:]) == 1
         with get_db() as db:
             formatted=db.execute('SELECT content_markdown FROM summaries WHERE video_id=?',(vid,)).fetchone()['content_markdown']
             assert formatted.startswith('## 主线\n\n- **要点**')
             assert '不保留的总标题' not in formatted
-        mode['kind']='short-first';vid=video();before=len(calls)
-        job=execute(start(vid)['job_id'])
-        assert job['status']=='succeeded',job
-        assert any('把下方全文梳理压到' in text for task,text in calls[before:] if task=='formal_summary')
-        with get_db() as db:
-            bounded=db.execute('SELECT content_markdown FROM summaries WHERE video_id=?',(vid,)).fetchone()['content_markdown']
-            assert bounded == '这是经过确认的字幕正文，说明原因和结果。'*14
         for bad in ('exception','empty','too-long','bad-status','bad-stage2','bad-fields','bad-json'):
             mode['kind']=bad;vid=video();legacy(vid)
             # 新unclassified显式覆盖旧遗留，且失败不得清掉新的旧标记/旧记录。
@@ -433,7 +522,7 @@ def run(case):
             assert hold['settled_amount']==0
         assert count('knowledge_points')==0
         assert not any('opinion' in str(task) or 'collision' in str(task) for task,_ in calls)
-        print('pipeline: 空/多P/报价/任务/真实两段全文/两段分类/重复/复用/失败退回/非知识/零观点 passed')
+        print('pipeline: 空/多P/报价/任务/速览板书同一轮/两段分类/重复/复用/失败退回/非知识/零观点 passed')
     elif case == 'http':
         from fastapi.testclient import TestClient
         from app.main import create_app

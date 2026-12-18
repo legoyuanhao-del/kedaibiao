@@ -40,6 +40,25 @@ export function accountPageDestination(value) {
   if (url.pathname === '/me' && url.searchParams.get('plugin_connect') === '1') return destination
   return '/me' + (destination !== '/me' ? '?returnTo=' + encodeURIComponent(destination) : '')
 }
+export function hasVerifiedIdentity(user) {
+  return (user?.identity_verified ?? user?.email_verified) === true
+}
+export function phoneLoginDestination(value, user) {
+  const destination = accountDestination(value)
+  if (destination === '/auth/change-email') return '/me'
+  if (!hasVerifiedIdentity(user) || user?.username_required || user?.pending_security_operation) {
+    return accountPageDestination(destination)
+  }
+  return destination
+}
+export function voucherTopUpDestination(value, auth, reason, available, required) {
+  if (auth.accountsClosed || !auth.isLoggedIn || !hasVerifiedIdentity(auth.user) || auth.user?.username_required ||
+      !/^积分不足[。.]?$/.test(reason || '') || !Number.isFinite(available) || !Number.isFinite(required) ||
+      available >= required) return null
+  const destination = safeAccountDestination(value)
+  if (!destination?.startsWith('/video/')) return null
+  return { path: '/me', query: { returnTo: destination }, hash: '#voucher-redeem' }
+}
 export function verifiedAccountNotice(user, notice) {
   return user?.email_verified && /尚未验证|验证邮件|账号已创建/.test(notice || '') ? '邮箱已验证，账号状态已更新。' : notice
 }

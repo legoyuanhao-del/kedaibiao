@@ -8,7 +8,8 @@ import uuid
 from fastapi import HTTPException
 from app.core.database import get_db
 from app.services import motion_tasks as tasks
-from app.services.credit_ledger import LedgerError, price_quote, reserve_hold, settle_hold, release_hold
+from app.services.account_identity import identity_verified
+from app.services.credit_ledger import LedgerError, available_credits, price_quote, reserve_hold, settle_hold, release_hold
 
 TERMINAL = {"failed", "cancelled", "rejected", "superseded"}
 REUSABLE = {"queued", "retry_wait", "leased", "producing", "produced", "uploaded", "validating", "execution_unknown", "integrated"}
@@ -42,6 +43,13 @@ def _history(db, video_id, user_id, current_binding=None):
     rows = db.execute("SELECT t.*,h.status AS billing_status,h.amount AS billing_amount,h.settled_amount,h.released_amount FROM motion_tasks t JOIN ledger_holds h ON h.billing_key='motion:'||t.id WHERE t.video_id=? AND h.user_id=? ORDER BY t.created_at DESC,t.id DESC LIMIT 20", (video_id,user_id)).fetchall()
     return [{"task": tasks.receipt_row(row, db), "binding": json.loads(row["binding_json"]), "status": row["status"], "billing": {"status": row["billing_status"], "amount": row["billing_amount"], "settledAmount": row["settled_amount"], "releasedAmount": row["released_amount"]}} for row in rows if row["binding_json"] != current_binding]
 
+def public_agent_available(db):
+    agent_id = os.environ.get("BLIH_MOTION_AGENT_ID", "")
+    return bool(agent_id and db.execute(
+        "SELECT id FROM motion_agents WHERE id=? AND enabled=1 AND expires_at>?", (agent_id, time.time())
+    ).fetchone())
+
+
 def _state(db, video_id, user_id=None):
     # freeze 使用与成品可见性相同的公开来源门禁，同时校验专题和有效结构组件。
     try:
@@ -70,16 +78,15 @@ def _state(db, video_id, user_id=None):
     if static_blocked:
         state = 'unavailable'
     configured = bool(quote.get("configured", "amount" in quote))
-    agent_id = os.environ.get("BLIH_MOTION_AGENT_ID", "")
-    agent = db.execute("SELECT id FROM motion_agents WHERE id=? AND enabled=1 AND expires_at>?", (agent_id, time.time())).fetchone() if agent_id else None
-    account = db.execute("SELECT credits,email_verified,banned FROM users WHERE id=?", (user_id,)).fetchone() if user_id else None
-    available = int(account["credits"]) if account else 0
-    eligible = bool(account and account["email_verified"] and not account["banned"])
+    agent = public_agent_available(db)
+    account = db.execute("SELECT credits,email_verified,phone_masked,banned FROM users WHERE id=?", (user_id,)).fetchone() if user_id else None
+    available = available_credits(db, user_id) if account else 0
+    eligible = bool(identity_verified(account) and not account["banned"])
     can_apply = not reusable and not static_blocked and configured and bool(agent) and eligible and available >= int(quote.get("amount") or 0)
     reason = None if reusable or can_apply else (quote.get("reason") if not configured else "动画制作身份尚未配置或已过期")
     if not reusable:
         if not account: reason = "请先登录后申请动画"
-        elif not account["email_verified"]: reason = "请先验证邮箱后申请动画"
+        elif not identity_verified(account): reason = "请先验证邮箱后申请动画"
         elif account["banned"]: reason = "账号已封禁"
         elif configured and available < int(quote.get("amount") or 0): reason = "积分不足"
     if static_blocked:
@@ -103,7 +110,7 @@ def state(video_id, user_id=None):
 def request(video_id, user, confirmed_quote_key=None):
     if not user.get("id"):
         raise HTTPException(401, "请先登录")
-    if not user.get("email_verified"):
+    if not identity_verified(user):
         raise HTTPException(403, "请先验证邮箱")
     with get_db() as db:
         db.execute("BEGIN IMMEDIATE")

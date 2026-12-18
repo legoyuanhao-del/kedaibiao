@@ -29,3 +29,26 @@ TMPDIR=<SSD2具名报告目录> python3 -B tests/unit_cases/release_channel.py C
 ```
 
 测试真实 SQLite、原子换链、根收尾、文件裁旧、完整 M5 恢复、成组安装/回退；systemd/HTTP/属主由隔离替身提供。Bash 演练只重定位固定 helper/verifier 路径，实际执行相同 shell 控制流与保护 CLI。历史 92–94 实采解析和旧失败/produced 兼容源码的独立复核记录在本轮不进 Git 报告。测试通过不代替生产发布/rollback/M5 回执。
+
+## 结案备份的同内容共用
+
+两个发版备份根各自共用 SHA-256 和字节数完全相同的载荷。SQLite 根只处理结案点的 `app.db`。FULL 根只处理 `point/` 里的结案载荷，清单、元数据、SQLite WAL/SHM/回滚日志保持原件。带非空边车文件的 FULL 数据库也保留独立实体。旧 Restic、历史迁出点、其他业务根和普通小时及周备走各自的规则。
+
+根结案前已生成 SQLite、随后在代码切换和 FULL 保护点创建前失败的交易，可能拥有一份已验收的 SQLite 备用件，同时保留原失败结果。仅在根签发的失败结案、切换前退出审计、原回执和备份登记全部吻合时，接受这份独立 SQLite 并计入原来的五点。它保留原 inode，永久排除共享，缺失或篡改上述凭证时停止相应去重。 `audit` 在 `independentPreswitchSQLitePoints` 单列这类点的数量。
+
+发布保护仍保留 5 个 SQLite 点和 2 个 FULL 点。备份路径、登记、原回执和回退指向继续有效。备份文件发生受控实体变化时，root 在该备份根的 `deduplication.json` 记下原 SQLite 回执的摘要以及物理文件的设备和 inode。程序核实文件名册、所有权、只读权限、准确链接数和 SHA。存在额外链接、未结案输出或物理文件变化时拒绝继续。共享文件是 root:1001/0440，普通 `file_pin()` 继续拒绝任何多链接文件。
+
+管理端本地固定入口使用已安装的保护助手。它取得 dispatcher → worker serial → protection 三把已有锁，并核准发布预约为空。控制组先按上一节安装，安装阶段不打开数据去重。
+
+```
+/usr/bin/python3 -I -B /usr/local/libexec/bili-release-channel/release_protection.py --backup-sharing audit
+/usr/bin/python3 -I -B /usr/local/libexec/bili-release-channel/release_protection.py --backup-sharing plan
+/usr/bin/python3 -I -B /usr/local/libexec/bili-release-channel/release_protection.py --backup-sharing merge
+/usr/bin/python3 -I -B /usr/local/libexec/bili-release-channel/release_protection.py --backup-sharing audit
+```
+
+`audit` 逐件复核登记、原回执和双库完整性。首次转换前它沿用单链接及原 inode 验证。 `plan` 只读，报告可合并文件数量和逻辑字节。实际腾出的磁盘分配块单独实测。 `merge` 分根保存操作计划，再逐个原子更换文件。首轮前保留根的登记和审计报告，逐点核审核过的备份身份和原回执摘要。首次转换后在隔离目标复原两个 FULL 点和五个 SQLite 点，再对照原始清单与摘要。后续在已有成功结算的轮换末尾自动复用重复文件。
+
+`merge` 中断时使用相同命令续跑。 `resume-retention` 接续已登记且被移入退役暂存目录的清理，再按原保留数进行核验。遇到内容或边界报错，保留现场，复核具体文件和账本后恢复。 `disable` 停止下一次自动共用，已共用备份继续受新验证器读取。 `split` 关闭自动共用并恢复成独立文件。它先核剩余实际磁盘空间足以容纳额外完整副本和 1 GiB 余量，并持久记录每份已核副本的实体；中断时重复 `split`。
+
+旧控制组只认识原 SQLite inode。拆分能够恢复独立的同字节文件，已经被文件系统回收的旧 inode 仍需用新验证器读取根内转换记录。回退到不识别该记录的控制组之前，须等最后一条迁移后的 SQLite 记录依正常策略退出轮换，或回退到包含新验证器的兼容控制组。新版分组安装器会对此做检查。

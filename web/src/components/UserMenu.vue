@@ -1,36 +1,30 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
+import { accountDisplayName } from '@/auth/accountPresentation.js'
 
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const isMobile = inject('mobileReadOnly', ref(false))
 async function logout() { if (await auth.logout()) router.push('/library') }
-
-function maskPhone(phone) {
-  const p = String(phone || '')
-  if (!p) return ''
-  if (p.length <= 7) return p
-  return p.slice(0, 3) + '****' + p.slice(-2)
+function login() {
+  const redirect = route.path.startsWith('/video/') ? route.fullPath : undefined
+  return router.push({ path: '/login', query: { redirect } })
 }
 
-const displayName = computed(() => {
-  if (!auth.user) return '我'
-  if (auth.user.username) return auth.user.username
-  const pref = auth.user.display_pref
-  if (pref === 'bili' && auth.user.bili_name) return auth.user.bili_name
-  if (pref === 'nickname' && auth.user.nickname) return auth.user.nickname
-  if (auth.user.bili_name) return auth.user.bili_name
-  if (auth.user.phone) return maskPhone(auth.user.phone)
-  return '我'
-})
+const displayName = computed(() => accountDisplayName(auth.user))
 </script>
 
 <template>
   <div class="user-menu">
-    <span v-if="auth.accountsClosed" role="status" style="font-size:12px;color:var(--paper-secondary, #64748b)">账号暂未开放</span>
-    <button v-else-if="!auth.isLoggedIn" class="nav-btn" @click="router.push('/login')">
+    <button v-if="!auth.accountActionsReady && auth.accountServicePhase !== 'closed'" class="nav-btn"
+      :disabled="auth.loading || auth.accountServicePhase === 'loading'" @click="auth.restore()">
+      {{ auth.loading || auth.accountServicePhase === 'loading' ? '正在检查账号…' : auth.accountServicePhase === 'unknown' ? '检查账号状态' : '账号状态读取失败，重试' }}
+    </button>
+    <span v-else-if="auth.accountsClosed" role="status" style="font-size:12px;color:var(--paper-secondary, #64748b)">账号暂未开放</span>
+    <button v-else-if="!auth.isLoggedIn" class="nav-btn" @click="login">
       登录
     </button>
     <template v-else-if="isMobile">

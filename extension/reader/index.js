@@ -1,4 +1,5 @@
 export { readingGuide } from '../../web/src/utils/readingGuide.js'
+export { groupTranscript, readingChapters, searchTranscript, storedReadingChapters, transcriptOriginal, transcriptTime } from '../../web/src/utils/transcriptReading.js'
 export { playableMotionCards, createMotionEmbedController } from './motions.js'
 // 插件只读阅读入口；不引入展厅样本、网络、账号或业务状态。
 import { buildComponentPlan, getStructureComponents } from './component-plan.js'

@@ -55,7 +55,8 @@ for(const id of ['266','273','66']) {
  check(!source.includes('READING_IMAGE'), '插件不再提供图像请求')
  env.context.conclusion={summary:'fallback'}
  const html=env.run('knownProject='+JSON.stringify(fixtures[id])+';renderMaterialConclusion(conclusion)')
- check(!html.includes('查看原始摘要全文'),`${id}已有概要不重复折叠`)
+ check(html.includes('<details class="blih-original-summary"><summary>查看原始摘要全文'),`${id}旧概要只放在折叠区`)
+ check(html.indexOf('blih-material-chapter') < html.indexOf('查看原始摘要全文'),`${id}时间章节优先展示`)
  check(html.includes('blih-material-chapter'),`${id}结构章节`)
 }
 const empty=make(fixtures['289']);await empty.run('activePanelTab="analysis";panelRenderToken=1;renderAnalysisTab(1)')

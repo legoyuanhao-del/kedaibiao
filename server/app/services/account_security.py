@@ -8,14 +8,16 @@ from fastapi import HTTPException
 from app.core.database import get_db
 
 
-def website_session(request, user):
+def website_session(request, user, *, email_credentials_required=False):
     session = getattr(request.state, 'account_session', None)
     if session is None or session.get_user_id() != user.get('auth_user_id'):
         raise HTTPException(403, '请在网站登录后操作，插件连接码不能修改账号安全设置')
+    if email_credentials_required and user.get('phone_masked'):
+        raise HTTPException(403, {'code': 'EMAIL_SIGNIN_REQUIRED', 'message': '当前账号使用手机号验证码登录，没有可以修改的邮箱或密码。'})
     return session
 
 async def password_proof(request, user, password):
-    session = website_session(request, user)
+    session = website_session(request, user, email_credentials_required=True)
     from supertokens_python.asyncio import get_user
     from supertokens_python.recipe.emailpassword.asyncio import sign_in
     from supertokens_python.recipe.emailpassword.interfaces import SignInOkResult
@@ -151,7 +153,7 @@ async def _finish_password_cleanup(user, session, op_id, *, force_current_sessio
 
 
 async def change_password(request, user, payload):
-    website_session(request, user)
+    website_session(request, user, email_credentials_required=True)
     pending = pending_security_operation(user['id'])
     if pending:
         raise HTTPException(409, {**pending, 'code': 'SECURITY_OPERATION_PENDING'})
@@ -196,7 +198,7 @@ async def change_password(request, user, payload):
 
 
 async def recover_password_change(request, user, payload):
-    website_session(request, user)
+    website_session(request, user, email_credentials_required=True)
     op_id = payload.get('op_id')
     if not isinstance(op_id, str) or not op_id or len(op_id) > 100:
         raise HTTPException(400, '缺少安全操作编号')
@@ -249,7 +251,7 @@ async def request_email_change(request, user, payload):
     return {'status': 'PENDING_VERIFICATION', 'pending_email': pending_email(user['id']), 'resend_after': 60}
 
 async def confirm_email_change(request, user, payload):
-    session = website_session(request, user)
+    session = website_session(request, user, email_credentials_required=True)
     token = payload.get('token')
     if not isinstance(token, str) or not token or len(token) > 256:
         raise HTTPException(400, '验证链接无效或已失效')

@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth.js'
 import { getJob } from '@/api/jobs.js'
 import { generateParagraphSummary, getParagraphSummaryQuote, startParagraphSummary } from '@/api/videos.js'
 import { subtitleTierLabel } from '@/utils/articlePricing.js'
+import { hasVerifiedIdentity, voucherTopUpDestination } from '@/auth/navigation.js'
 
 const props = defineProps({
   videoId: { type: [Number, String], required: true },
@@ -13,6 +15,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['changed'])
 const auth = useAuthStore()
+const route = useRoute()
 const quote = ref(null)
 const loading = ref(false)
 const submitting = ref(false)
@@ -21,12 +24,15 @@ const message = ref('')
 const failed = ref(false)
 let timer
 let epoch = 0
+let needsQuoteRefresh = false
 const tierLabel = computed(() => subtitleTierLabel(quote.value))
-const available = computed(() => auth.isLoggedIn && !auth.accountsClosed && !props.nonKnowledge && !props.refused)
+const available = computed(() => auth.isLoggedIn && auth.accountActionsReady && !props.nonKnowledge && !props.refused)
 const ready = computed(() => props.existing || quote.value?.existing === true)
 const active = computed(() => Boolean(jobId.value || quote.value?.active))
 const canSubmit = computed(() => !ready.value && !submitting.value && !active.value
-  && (auth.isAdmin || (available.value && !loading.value && quote.value?.can_apply && Boolean(quote.value?.quote_key))))
+  && available.value && (auth.isAdmin || (!loading.value && quote.value?.can_apply && Boolean(quote.value?.quote_key))))
+const voucherLink = computed(() => available.value && !auth.isAdmin && !active.value && !loading.value && !submitting.value && quote.value?.configured
+  ? voucherTopUpDestination(route.fullPath, auth, quote.value.reason, quote.value.available_credits, quote.value.required_credits) : null)
 
 function errorText(error) {
   return typeof error?.detail === 'string' ? error.detail : error?.message || '暂时无法处理分段概要，请稍后重试。'
@@ -101,7 +107,7 @@ async function submit() {
   }
 }
 
-watch([available, () => auth.isAdmin, () => auth.user?.id, () => auth.user?.email_verified, () => props.existing], () => {
+watch([available, () => auth.isAdmin, () => auth.user?.id, () => hasVerifiedIdentity(auth.user), () => props.existing], () => {
   clearTimeout(timer)
   const owner = ++epoch
   quote.value = null
@@ -115,6 +121,11 @@ watch([available, () => auth.isAdmin, () => auth.user?.id, () => auth.user?.emai
   void loadQuote(owner)
 }, { immediate: true })
 
+onDeactivated(() => { needsQuoteRefresh = true })
+onActivated(() => {
+  if (needsQuoteRefresh && !submitting.value) void loadQuote(++epoch)
+  needsQuoteRefresh = false
+})
 onUnmounted(() => {
   epoch++
   clearTimeout(timer)
@@ -132,6 +143,7 @@ onUnmounted(() => {
       <p>成功生成后结算，失败退回预占。</p>
     </template>
     <p v-if="!active && quote?.reason" role="status">{{ quote.reason }}</p>
+    <RouterLink v-if="voucherLink" :to="voucherLink">去兑换积分</RouterLink>
     <button v-if="auth.isAdmin || quote?.can_apply || submitting" type="button" :disabled="!canSubmit" @click="submit">
       {{ submitting ? '正在提交…' : auth.isAdmin ? '管理员补跑分段概要' : '确认 AI 处理费并生成分段概要' }}
     </button>
@@ -145,5 +157,6 @@ onUnmounted(() => {
 .paragraph-request p { margin: 0 0 6px; }
 .paragraph-request button { color: white; background: #334b64; padding: 8px 12px; border: 0; border-radius: 6px; max-width: 100%; white-space: normal; cursor: pointer; }
 .paragraph-request button:disabled { opacity: .55; cursor: default; }
+.paragraph-request a { color: var(--paper-link); }
 .paragraph-request [role="alert"] { margin-top: 6px; }
 </style>

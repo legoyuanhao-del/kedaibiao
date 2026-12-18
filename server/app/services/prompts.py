@@ -162,9 +162,11 @@ def build_paragraph_summary_prompt(
     transcript: str,
     formal_summary: str = "",
 ) -> str:
+    from .reading_board import PARAGRAPH_CONTENT_RULES
+
     sys_prompt = get_system_prompt("paragraph_summary_fallback")
     base_prompt = sys_prompt if sys_prompt else PARAGRAPH_SUMMARY_FALLBACK_PROMPT
-    return base_prompt.format(
+    return PARAGRAPH_CONTENT_RULES + "\n\n" + base_prompt.format(
         title=title or "",
         creator=creator or "",
         description=description or "",

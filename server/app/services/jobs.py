@@ -25,6 +25,7 @@ from app.core.job_lease import (
     reset_active_job_lease,
     suspend_active_job_lease_guard,
 )
+from app.services.account_identity import identity_verified
 
 logger = logging.getLogger(__name__)
 
@@ -679,6 +680,13 @@ def _user_snapshot() -> dict[str, Any] | None:
     return {"user": snapshot, "service_token_request": bool(_is_service_token_request())}
 
 
+def last_chain_id(db, target_bvid: str) -> str | None:
+    row = db.execute("""SELECT id FROM jobs WHERE target_bvid=?
+        AND kind IN ('analysis_chain_standardize','analysis_chain_typed')
+        ORDER BY created_at DESC, rowid DESC LIMIT 1""", (target_bvid,)).fetchone()
+    return row["id"] if row else None
+
+
 @_busy_retry
 def create_job(
     kind: str,
@@ -691,6 +699,7 @@ def create_job(
     billing_duration_seconds: int | None = None,
     billing_segments: list[str] | None = None,
     billing_price_snapshots: list[dict[str, Any]] | None = None,
+    panel_guard: tuple[int, str | None] | None = None,
 ) -> str:
     """创建持久化任务：参数/身份随 payload_json 落库，worker 据此重建执行。
 
@@ -735,9 +744,20 @@ def create_job(
     with get_db() as db:
         try:
             db.execute("BEGIN IMMEDIATE")
+            if panel_guard is not None:
+                # 与扣点同一写锁。连接在报价后撤销，或同一报价已提交且任务很快失败，也不再扣第二笔。
+                from app.services.extension_authorizations import PANEL_SCOPE
+                grant_id, previous_job = panel_guard
+                grant = db.execute("""SELECT scopes_json FROM extension_authorizations
+                    WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>CURRENT_TIMESTAMP""",
+                    (grant_id, user_id)).fetchone()
+                if not article_chain or not grant or PANEL_SCOPE not in json.loads(grant["scopes_json"]):
+                    raise LedgerError("插件授权已变化，请重新连接")
+                if last_chain_id(db, target_bvid) != previous_job:
+                    raise LedgerError("分析进度已变化，请刷新后重新确认")
             if article_chain or paragraph:
-                account = db.execute("SELECT email_verified,banned FROM users WHERE id=?", (user_id,)).fetchone()
-                if not account or not account.get("email_verified") or account.get("banned"):
+                account = db.execute("SELECT email_verified,phone_masked,banned FROM users WHERE id=?", (user_id,)).fetchone()
+                if not identity_verified(account) or account.get("banned"):
                     raise LedgerError("分析申请需要已验证且正常的登录账号")
             if paragraph:
                 from app.services.paragraph_summary import (
@@ -895,6 +915,14 @@ def update_job(
         next_status = status or current["status"]
         next_stage = stage or current["stage"]
         next_label = stage_label or current["stage_label"]
+        if (
+            next_status == "failed" and current["status"] == "running"
+            and current["stage"] not in ("running", "failed")
+            and result is None
+            and current["kind"] in ("analysis_chain_standardize", "analysis_chain_typed")
+        ):
+            # 异常退出会把 stage 改成 failed；保留当时实际阶段，供分析链公开状态定位。
+            result = {"failure_stage": current["stage"]}
         # 阶段可以如实切换（例如 writing → structuring），但同一 job 对外的
         # 百分比不能倒退。不同子流程各自沿用旧进度标尺时，直接覆盖会造成
         # “已经 40%，切到结构化又变 20%”的假回退；重试/复用已保存正文同样适用。

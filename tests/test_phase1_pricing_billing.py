@@ -64,6 +64,8 @@ def run():
     configure()
 
     # 固定替身只代替 Core 查身份，真实 FastAPI 门禁、路由、账本与 worker 都保留。
+    real_resolver = mature_auth.resolve_user
+
     async def local_identity(request):
         account = request.headers.get("X-Test-Account")
         if account:
@@ -88,10 +90,10 @@ def run():
             patch("supertokens_python.framework.fastapi.get_middleware", return_value=FakeCoreMiddleware):
         app = create_app()
         with TestClient(app) as client:
-            exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph_summary, mature_auth, upload, admin_auth)
+            exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph_summary, mature_auth, upload, admin_auth, real_resolver)
 
 
-def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth, upload, admin_auth):
+def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth, upload, admin_auth, real_resolver):
     from concurrent.futures import ThreadPoolExecutor
     import json
     from types import SimpleNamespace
@@ -162,10 +164,45 @@ def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth
         assert catalogue_tables == {
             "library_index", "library_index_changes", "library_static_state", "library_transcript_search",
         }
-        assert before["tables"] - len(catalogue_tables) == 89, before["tables"]
+        phone_tables = {row["name"] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'phone_auth_*'"
+        )}
+        assert phone_tables == {"phone_auth_attempts"}
+        assert before["tables"] - len(catalogue_tables | phone_tables) == 89, before["tables"]
 
     auth_status = client.get("/api/auth-status").json()
     assert auth_status["signup_bonus_amount"] == auth_status["signup_bonus_credits"] == 300
+    # 旧会话启动：先读公开配置，续期未完成也可浏览。私有、报价和写操作仍交 SDK。
+    from fastapi.responses import JSONResponse
+    from supertokens_python.recipe.session.exceptions import TryRefreshTokenError
+    seen = []
+    async def expired(request):
+        seen.append(request.url.path)
+        raise TryRefreshTokenError("expired test session")
+
+    async def refresh_response(request):
+        return JSONResponse({"message": "try refresh token"}, status_code=401)
+
+    listing = "/api/videos?limit=1&with_creators=1"
+    guest = client.get(listing)
+    assert guest.status_code == 200 and guest.json()["items"]
+    with patch.object(auth, "resolve_user", real_resolver), \
+            patch("supertokens_python.recipe.session.framework.fastapi.verify_session", return_value=expired), \
+            patch.object(auth, "session_refresh_response", refresh_response):
+        status = client.get("/api/auth-status")
+        assert status.status_code == 200 and status.json() == auth_status, status.text
+        assert not seen
+        page = client.get(listing)
+        assert seen == ["/api/videos"]
+        assert page.status_code == 200 and page.json() == guest.json(), page.text
+        for method, path in (("GET", "/api/me"), ("GET", "/api/me/account"),
+                             ("GET", "/api/videos/101/paragraph-summary/quote"),
+                             ("POST", "/api/videos/101/paragraph-summary-async")):
+            blocked = client.request(method, path)
+            assert blocked.status_code == 401 and blocked.json()["message"] == "try refresh token"
+            assert blocked.headers["cache-control"] == "no-store"
+        assert client.get(listing, headers={"Authorization": "Bearer bad"}).status_code == 401
+    assert client.get("/api/me", headers=users[1]).json()["id"] == 1
     assert not quote(101, 4)["can_apply"]
     assert submit(101, who=4, expected=409)["detail"] == "请先验证邮箱。"
     first = auth.grant_signup_bonus_for_verified_user(auth_user_id="signup-four")
@@ -315,6 +352,88 @@ def exercise(client, configure, fingerprints, ledger, jobs, llm, paragraph, auth
         assert count == 1
     for user in range(1, 7):
         balance(user)
+    # 独立插件授权，网页、读写权限、旧连接和另一授权不能替它确认。
+    from app.services.extension_authorizations import create_authorization
+    configure(P=5,A=10,B=20)
+    with get_db() as db:
+        db.execute("INSERT INTO users(id,username,role,email_verified,credits,auth_user_id) VALUES(7,'panel_reader','user',1,300,'panel-test')")
+        for page in (1,2):
+            db.execute("""INSERT INTO videos(id,bvid,page_number,url,title,duration)
+                VALUES(?,'BV1Panel0001',?,'https://test.invalid','分集测试',60)""", (220+page,page))
+            db.execute("INSERT INTO transcripts(video_id,content_text,segments_json) VALUES(?,?,?)", (220+page,'文'*23991,'[]'))
+        db.execute("INSERT INTO bv_merge_state(bvid,decision) VALUES('BV1Panel0001','declined')")
+        ledger.migrate_opening_balances(db,[7])
+    old = create_authorization(7,'old')
+    def headers(grant):
+        return {"Authorization": "Bearer " + grant["token"]}
+    owner = {"X-Test-Account":"7"}
+    create = "/api/me/extension-authorizations"
+    assert client.post(create, headers=owner,json={"allow_analysis":"false"}).status_code == 400
+    grant = client.post(create,headers=owner,json={"allow_analysis":True}).json()
+    assert "extension:analysis" in grant["scopes"]
+    primary = headers(grant)
+    secondary = headers(create_authorization(7,'another', allow_analysis=True))
+    other = headers(create_authorization(2,'foreign', allow_analysis=True))
+    api = "/api/videos/BV1Panel0001/panel-analysis/"
+    def prices(scope="standardize",identity=primary,page=2):
+        return client.get(api+"quote",params=dict(page_number=page,scope=scope),headers=identity)
+    def apply(key,scope="standardize",identity=primary,page=2,**extra):
+        return client.post(api+"confirm",params=dict(page_number=page),headers=identity,json=dict(scope=scope,quote_key=key,**extra))
+    for who in [headers(old),owner,{}]:
+        assert prices(identity=who).status_code in (401,403)
+        assert apply('x', identity=who).status_code in (401,403)
+    assert client.post('/api/videos/BV1Panel0001/analysis-chain/typed-async?page_number=2',headers=primary,json={}).status_code==403
+    assert client.get('/api/me/account',headers=primary).status_code==403
+    assert prices(page=3).status_code==404
+    result = prices()
+    assert result.status_code==200,result.text
+    offer=result.json()
+    assert offer["can_apply"] and offer["required_credits"]==20 and offer["available_credits"]==300
+    assert prices("typed").json()["required_credits"]==60
+    key=offer["quote_key"]
+    for denied in [apply(key,identity=secondary),apply(key,identity=other),apply(key,page=1),apply(key,scope='typed'),
+                   apply(key,amount=1),apply("1000000000"+key[10:])]:
+        assert denied.status_code==409,denied.text
+    with get_db() as db:
+        assert ledger.available_credits(db,7)==300
+    configure(P=5,A=15,B=30)
+    assert apply(key).status_code == 409
+    configure(P=5,A=10,B=20)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(pool.map(apply, [key, key]))
+    assert all(res.status_code in (200, 409) for res in responses)
+    # 多个请求可以看见同一在途任务，但只允许一条新任务、一笔预占。
+    tasks = {res.json()["job_id"] for res in responses if res.status_code == 200}
+    assert len(tasks) == 1
+    task = tasks.pop()
+    assert apply(key).status_code==409
+    def get_state(identity=primary,page=2):
+        return client.get(api+"status",params=dict(page_number=page,job_id=task),headers=identity)
+    assert get_state(page=1).status_code==404
+    assert get_state().json()["job"]["status"]=="queued"
+    with get_db() as db:
+        assert ledger.available_credits(db,7)==280
+        db.execute("""UPDATE jobs SET status='failed',stage='failed',
+            error='502: 速览与逻辑板书未通过校验：Unterminated string' WHERE id=?""",(task,))
+        ledger.release_hold(db,billing_key=task+':A',reason='fixture')
+    assert apply(key).status_code==409
+    status=get_state().json()
+    assert status["steps"]["formal_summary"]["status"]=="failed" and status["job"]["failed_step"]=="formal_summary"
+    assert status["job"]["is_mine"] and status["job"]["released_credits"]==20
+    assert "Unterminated" not in str(status)
+    assert "released_credits" not in get_state(other).json()["job"]
+    assert prices().json()['available_credits']==300
+    assert get_state().json()['job']['created_at'].endswith('Z')
+    offer=prices('typed').json()
+    assert offer["previous_job_id"]==task
+    started=apply(offer["quote_key"],scope="typed")
+    assert started.status_code==200,started.text
+    with get_db() as db:
+        assert ledger.available_credits(db,7)==240
+        assert ledger.reconcile_user(db,7)["ok"]
+    client.delete(create+"/current",headers=primary)
+    assert get_state().status_code==401
+
     print("89 张既有表、4 张检索表的结构与 21 张历史表摘要不变，报价、验证赠分、分段预占／结算／退款和账本不变量通过。")
 
 

@@ -14,6 +14,9 @@ class UsernameAlreadyTaken(HTTPException):
 
 RESERVED = frozenset('admin administrator root system support security api auth login logout signup register account me help'.split())
 
+def identity_verified(user):
+    return bool(user and (user.get('email_verified') or user.get('phone_masked')))
+
 def normalize_username(value):
     name = value.strip() if isinstance(value, str) else ''
     if not re.fullmatch(r'[A-Za-z0-9_]{3,24}', name):

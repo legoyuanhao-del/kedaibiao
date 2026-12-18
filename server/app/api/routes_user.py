@@ -1,8 +1,11 @@
 """User-facing routes: auth, profile, extension"""
 from .shared import *
 
+from typing import Literal
+from fastapi import Body
 from app.core.video_key import video_identity
-from app.services.credit_ledger import LEDGER_DISPLAY_SEGMENT, signup_bonus_amount
+from app.services.account_identity import identity_verified
+from app.services.credit_ledger import LEDGER_DISPLAY_SEGMENT, signup_bonus_amount, available_credits, wallet_breakdown
 
 router = APIRouter()
 
@@ -59,7 +62,23 @@ async def download_extension():
 
 @router.post("/auth/login")
 def login() -> dict[str, Any]:
-    raise HTTPException(status_code=410, detail="手机号登录已停用，请使用 /api/auth 的邮箱登录、验证与找回密码流程")
+    raise HTTPException(status_code=410, detail="旧手机号密码入口已停用，请通过网站登录页进入")
+
+
+@router.post("/auth/phone/send")
+async def send_phone_code(request: Request, response: Response, payload: Any = Body(None)) -> dict:
+    from app.services.phone_identity import send
+
+    response.headers["Cache-Control"] = "no-store"
+    return await send(request, payload)
+
+
+@router.post("/auth/phone/verify")
+async def verify_phone_code(request: Request, response: Response, payload: Any = Body(None)) -> dict:
+    from app.services.phone_identity import verify
+
+    response.headers["Cache-Control"] = "no-store"
+    return await verify(request, payload)
 
 @router.post("/auth/logout")
 def logout() -> dict[str, Any]:
@@ -88,18 +107,28 @@ def health() -> dict[str, Any]:
     return {"status": "ok", "server_version": SERVER_VERSION, "extension_version": _extension_version()}
 
 @router.get("/me")
-def current_user() -> dict[str, Any]:
+def current_user(response: Response, include_credits: bool = False) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "private, no-store"
     user = _current_user()
     grant = _extension_authorization_grant()
     if grant:
-        return {"id": user.get("id"), "role": "user", "is_admin": False,
-                "nickname": user.get("nickname"), "extension_authorization": grant["extension_authorization"]}
+        identity = {"id": user.get("id"), "role": "user", "is_admin": False,
+                    "nickname": user.get("nickname"), "extension_authorization": grant["extension_authorization"]}
+        # 旧版身份响应保持不变。余额来自该授权归属账号，绝不接受目标用户参数。
+        if include_credits and "extension:read" in (_extension_authorization_scopes() or ()):
+            with get_db() as db:
+                identity["credits"] = available_credits(db, user["id"])
+        return identity
     from app.services.account_security import pending_security_operation
+    balance = 0
+    if user.get("id"):
+        with get_db() as db:
+            balance = available_credits(db, user["id"])
     return {
         "pending_security_operation": pending_security_operation(user["id"]) if user.get("id") else None,
         "id": user.get("id"),
-        "phone": user.get("phone"),
-        "credits": user.get("credits") or 0,
+        "phone_masked": user.get("phone_masked"),
+        "credits": balance,
         "role": user.get("role") or "user",
         "is_admin": user.get("role") == "admin",
         "bili_uid": user.get("bili_uid"),
@@ -108,27 +137,60 @@ def current_user() -> dict[str, Any]:
         "display_pref": user.get("display_pref") or "register",
         "email": user.get("email"),
         "email_verified": bool(user.get("email_verified")),
+        "identity_verified": identity_verified(user),
         "username": user.get("username"),
         "username_required": bool(user.get("id") and not user.get("username")),
     }
 
 @router.get("/me/account")
-def account_summary(request: Request) -> dict[str, Any]:
+def account_summary(request: Request, response: Response = None) -> dict[str, Any]:
+    from app.services.account_pricing import account_pricing
+    if response is not None:
+        response.headers["Cache-Control"] = "no-store"
     user = _require_auth()
     from app.services.account_security import website_session, pending_email, pending_security_operation
     website_session(request, user)
     with get_db() as db:
-        entries = db.execute(f"SELECT entry_type,amount,balance_after,billing_key,{LEDGER_DISPLAY_SEGMENT},note,created_at FROM ledger_entries WHERE user_id=? ORDER BY id DESC LIMIT 100", (user['id'],)).fetchall()
+        db.execute("BEGIN")
+        breakdown = wallet_breakdown(db, int(user['id']))
+        pricing = account_pricing(db)
+        # 结算时账面变动为零。另列实收，避免误读为免费或再次扣费。
+        entries = db.execute(f"""
+            SELECT entry_type,amount,balance_after,billing_key,{LEDGER_DISPLAY_SEGMENT},note,created_at,
+                   CASE WHEN e.entry_type='settle' THEN
+                       (SELECT h.settled_amount FROM ledger_holds h
+                        WHERE h.billing_key=e.billing_key AND h.user_id=e.user_id AND h.status='settled')
+                   END AS charged
+            FROM ledger_entries e WHERE e.user_id=? ORDER BY e.id DESC LIMIT 100
+        """, (user['id'],)).fetchall()
         held = db.execute("SELECT COALESCE(SUM(amount-settled_amount-released_amount),0) AS total FROM ledger_holds WHERE user_id=? AND status='reserved'", (user['id'],)).fetchone()['total']
         # 两种分析在jobs，动画在motion_tasks；都以站内身份与账本归属隔离。
         rows = db.execute("SELECT j.id,j.video_id,j.kind,j.status,j.created_at,v.bvid,v.page_number,v.title AS video_title FROM jobs j LEFT JOIN videos v ON v.id=j.video_id WHERE j.user_id=? ORDER BY j.created_at DESC LIMIT 100", (user['id'],)).fetchall()
         motions = db.execute("SELECT t.id,t.video_id,v.bvid,v.page_number,v.title AS video_title,'motion' AS kind,t.status,datetime(t.created_at,'unixepoch') AS created_at FROM motion_tasks t LEFT JOIN videos v ON v.id=t.video_id JOIN ledger_holds h ON h.billing_key='motion:'||t.id WHERE h.user_id=? ORDER BY t.created_at DESC LIMIT 100", (user['id'],)).fetchall()
     for item in [*rows, *motions]: item.update(video_identity(item))
-    public_user = {key: user.get(key) for key in ('id','username','email','email_verified','nickname')}
+    public_user = {key: user.get(key) for key in ('id','username','email','email_verified','phone_masked','nickname','display_pref','bili_name')}
+    public_user['identity_verified'] = identity_verified(user)
     public_user['username_required'] = not bool(user.get('username'))
-    return {'user': public_user, 'wallet': {'available': int(user.get('credits') or 0), 'held': int(held), 'entries': entries},
+    return {'user': public_user, 'pricing': pricing, 'wallet': {**breakdown, 'held': int(held), 'entries': entries},
             'requests': {'analysis': rows, 'motion': motions},
             'pending_email': pending_email(user['id']), 'pending_security_operation': pending_security_operation(user['id'])}
+
+@router.get("/me/articles")
+def personal_articles(
+    request: Request, response: Response,
+    scope: Literal["all", "formal", "analysis", "motion"] = "all",
+    q: str = Query("", max_length=100), page: int = Query(1, ge=1, le=1_000_000),
+    page_size: int = Query(20, ge=1, le=50),
+):
+    from app.services.account_security import website_session
+    from app.services.personal_library import list_articles
+    user = _require_auth()
+    website_session(request, user)
+    response.headers["Cache-Control"] = "no-store"
+    with get_db() as db:
+        db.execute("BEGIN")
+        return list_articles(db, int(user["id"]), scope=scope, q=q.strip(), page=page, page_size=page_size)
+
 
 @router.post("/me/username")
 def set_account_username(payload: dict[str, Any], request: Request):
@@ -167,6 +229,9 @@ def my_ledger() -> dict[str, Any]:
         db.execute("BEGIN")
         rows = db.execute(f"SELECT entry_type, amount, balance_after, billing_key, job_id, {LEDGER_DISPLAY_SEGMENT}, note, created_at FROM ledger_entries WHERE user_id=? ORDER BY id DESC LIMIT 100", (user_id,)).fetchall()
         reconciliation = reconcile_user(db, user_id)
+        wallet = wallet_breakdown(db, user_id)
+        reconciliation.update(book_balance=reconciliation["available_credits"],
+                              expired_credits=wallet["expired_credits"], available_credits=wallet["available"])
     return {"balance": reconciliation["available_credits"], "entries": rows, "reconciliation": reconciliation}
 
 def _website_grant_owner() -> int:
@@ -184,7 +249,8 @@ def create_extension_authorization(response: Response, payload: dict[str, Any] |
     payload = payload or {}
     label = str(payload.get("label") or "Chrome 插件").strip()[:80]
     try:
-        return create_authorization(user_id, label, payload.get("ttl_mode", "30d"))
+        return create_authorization(user_id, label, payload.get("ttl_mode", "30d"),
+                                    allow_analysis=payload.get("allow_analysis", False))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -236,8 +302,8 @@ def admin_adjust_credits(payload: dict[str, Any], request: Request) -> dict[str,
         raise HTTPException(status_code=400, detail="user_id、amount、billing_key、note 必填") from exc
     if not note or not billing_key:
         raise HTTPException(status_code=400, detail="人工调整必须留下不可为空的原因和操作键")
-    if billing_key.startswith("signup_bonus:"):
-        raise HTTPException(status_code=400, detail="该操作键保留给邮箱验证赠分")
+    if billing_key.startswith(("signup_bonus:", "voucher:")):
+        raise HTTPException(status_code=400, detail="该操作键保留给注册赠分或兑换充值")
     from app.services.credit_ledger import LedgerError, adjust_credits
     try:
         with get_db() as db:
@@ -284,6 +350,7 @@ def current_user_resources() -> dict[str, Any]:
     user = _current_user()
     user_id = user.get("id")
     with get_db() as db:
+        balance = available_credits(db, user_id) if user_id else 0
         owned_video_count = db.execute("SELECT COUNT(*) AS count FROM videos WHERE imported_by = ?", (user_id,)).fetchone()["count"] if user_id else 0
         # 18A：公开统计按资产口径——未转正原料不计入
         public_video_count = db.execute(f"SELECT COUNT(*) AS count FROM videos v WHERE {_visible_video_condition('v')}").fetchone()["count"]
@@ -312,7 +379,7 @@ def current_user_resources() -> dict[str, Any]:
         "user": {
             "id": user.get("id"),
             "phone": user.get("phone"),
-            "credits": user.get("credits") or 0,
+            "credits": balance,
             "role": user.get("role") or "user",
             "is_admin": user.get("role") == "admin",
             "bili_uid": user.get("bili_uid"),
@@ -370,6 +437,7 @@ def my_analyses() -> list[dict[str, Any]]:
 @router.get("/me/jobs")
 def my_jobs(limit: int = 50) -> list[dict[str, Any]]:
     """当前用户的任务记录"""
+    from .routes_analysis.jobs import apply_analysis_job_visibility
     user = _current_user()
     user_id = user.get("id")
     if not user_id:
@@ -403,6 +471,7 @@ def my_jobs(limit: int = 50) -> list[dict[str, Any]]:
         row.pop("payload_json", None)
         row.pop("worker_id", None)
         row.pop("lease_until", None)
+        apply_analysis_job_visibility(row, user)
     return rows
 
 @router.get("/creators/{creator_key}/knowledge-profile")
